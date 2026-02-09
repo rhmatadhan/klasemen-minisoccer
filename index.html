@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Klasemen Minisoccer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+
+    <header class="site-header">
+      <a class="admin-link" href="admin.html" id="adminLink">Admin</a>
+      <div class="header-content">
+        <p class="league-tag">Liga Minisoccer 2026</p>
+        <h1>Klasemen Grup</h1>
+        <p class="header-subtitle">Update real-time segera hadir</p>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="group-grid" id="groupGrid"></section>
+      <section class="schedule-section" id="scheduleSection">
+        <div class="section-header">
+          <h2>Jadwal Pertandingan</h2>
+          <p>Babak grup - upcoming dan finished</p>
+        </div>
+        <div class="schedule-grid">
+          <article class="schedule-card">
+            <div class="schedule-header">
+              <h3>Upcoming Matches</h3>
+              <span class="status-badge status-upcoming">UPCOMING</span>
+            </div>
+            <div class="schedule-list" id="upcomingList"></div>
+          </article>
+          <article class="schedule-card">
+            <div class="schedule-header">
+              <h3>Finished Matches</h3>
+              <span class="status-badge status-finished">FINISHED</span>
+            </div>
+            <div class="schedule-list" id="finishedList"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+    <div class="admin-modal" id="adminModal" aria-hidden="true">
+      <div class="admin-modal-card" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+        <div class="admin-modal-header">
+          <h2 id="adminModalTitle">Akses Admin</h2>
+          <button class="admin-modal-close" type="button" id="adminModalClose">&times;</button>
+        </div>
+        <p class="admin-modal-text">Masukkan password untuk membuka panel admin.</p>
+        <div class="admin-modal-form">
+          <input
+            id="adminPasswordInput"
+            type="password"
+            placeholder="Password admin"
+            autocomplete="current-password"
+          />
+          <button class="btn btn-primary" type="button" id="adminLoginButton">Masuk</button>
+        </div>
+        <p class="status-message" id="adminLoginStatus"></p>
+      </div>
+    </div>
+    <script src="js/auth.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/schedule.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>

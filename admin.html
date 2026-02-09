@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Klasemen Minisoccer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+
+    <header class="site-header">
+      <button class="admin-link admin-logout" type="button" id="adminLogout">Logout</button>
+      <div class="header-content">
+        <p class="league-tag">Admin Panel</p>
+        <h1>Input Skor Pertandingan</h1>
+        <p class="header-subtitle">Pilih grup, tentukan tim, dan simpan skor.</p>
+        <a class="btn btn-ghost" href="index.html">Lihat Klasemen</a>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="admin-card">
+        <form class="admin-form" id="matchForm">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="groupSelect">Grup</label>
+              <select id="groupSelect" required></select>
+            </div>
+            <div class="form-field">
+              <label for="teamHome">Tim 1</label>
+              <select id="teamHome" required></select>
+            </div>
+            <div class="form-field">
+              <label for="teamAway">Tim 2</label>
+              <select id="teamAway" required></select>
+            </div>
+            <div class="form-field">
+              <label for="scoreHome">Skor Tim 1</label>
+              <input id="scoreHome" type="number" min="0" step="1" required />
+            </div>
+            <div class="form-field">
+              <label for="scoreAway">Skor Tim 2</label>
+              <input id="scoreAway" type="number" min="0" step="1" required />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Simpan Skor</button>
+            <button class="btn btn-secondary" type="button" id="resetForm">Reset Form</button>
+            <button class="btn btn-danger" type="button" id="resetData">Reset Data</button>
+          </div>
+          <p class="status-message" id="statusMessage"></p>
+        </form>
+      </section>
+      <section class="schedule-editor-section">
+        <div class="section-header">
+          <h2>Edit Jadwal</h2>
+          <p>Kelola jadwal pertandingan babak grup.</p>
+        </div>
+        <div class="schedule-editor-card">
+          <form class="admin-form" id="scheduleForm">
+            <div class="form-field">
+              <label for="scheduleSelect">Pilih Jadwal Pertandingan</label>
+              <select id="scheduleSelect" required></select>
+            </div>
+            <div class="form-field">
+              <label for="scheduleGroup">Pilih Grup</label>
+              <select id="scheduleGroup" required>
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+              </select>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="scheduleTeam1">Team 1</label>
+                <select id="scheduleTeam1" required></select>
+              </div>
+              <div class="form-field">
+                <label for="scheduleTeam2">Team 2</label>
+                <select id="scheduleTeam2" required></select>
+              </div>
+              <div class="form-field">
+                <label for="scheduleDate">Tanggal</label>
+                <input id="scheduleDate" type="date" required />
+              </div>
+              <div class="form-field">
+                <label for="scheduleTime">Jam</label>
+                <input id="scheduleTime" type="time" required />
+              </div>
+              <div class="form-field">
+                <label for="scheduleScore1">Skor Tim 1</label>
+                <input id="scheduleScore1" type="number" min="0" step="1" />
+              </div>
+              <div class="form-field">
+                <label for="scheduleStatus">Status</label>
+                <select id="scheduleStatus" required>
+                  <option value="upcoming">upcoming</option>
+                  <option value="finished">finished</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="scheduleScore2">Skor Tim 2</label>
+                <input id="scheduleScore2" type="number" min="0" step="1" />
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Simpan Jadwal</button>
+              <button class="btn btn-danger" type="button" id="scheduleDelete">Hapus Jadwal</button>
+            </div>
+            <p class="status-message" id="scheduleStatusMessage"></p>
+          </form>
+        </div>
+      </section>
+      <section class="team-management-section">
+        <div class="section-header">
+          <h2>Manajemen Tim</h2>
+          <p>Ubah nama tim pada setiap grup.</p>
+        </div>
+        <div class="team-management-card">
+          <form class="admin-form" id="teamForm">
+            <div class="form-field">
+              <label for="teamGroupSelect">Pilih Grup</label>
+              <select id="teamGroupSelect" required>
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+              </select>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="teamName1">Tim 1</label>
+                <input id="teamName1" type="text" required />
+              </div>
+              <div class="form-field">
+                <label for="teamName2">Tim 2</label>
+                <input id="teamName2" type="text" required />
+              </div>
+              <div class="form-field">
+                <label for="teamName3">Tim 3</label>
+                <input id="teamName3" type="text" required />
+              </div>
+              <div class="form-field">
+                <label for="teamName4">Tim 4</label>
+                <input id="teamName4" type="text" required />
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Simpan Tim</button>
+            </div>
+            <p class="status-message" id="teamStatusMessage"></p>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <script src="js/auth.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/schedule.js"></script>
+    <script src="js/admin.js"></script>
+  </body>
+</html>
