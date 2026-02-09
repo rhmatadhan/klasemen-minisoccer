@@ -27,53 +27,25 @@ const defaultStandingsData = [
     id: "A",
     name: "Grup A",
     teams: generateDefaultTeams("A"),
-    matches: [
-      { homeId: "A1", awayId: "A2", homeGoals: 2, awayGoals: 1 },
-      { homeId: "A3", awayId: "A4", homeGoals: 1, awayGoals: 1 },
-      { homeId: "A1", awayId: "A3", homeGoals: 3, awayGoals: 0 },
-      { homeId: "A2", awayId: "A4", homeGoals: 2, awayGoals: 0 },
-      { homeId: "A1", awayId: "A4", homeGoals: 2, awayGoals: 1 },
-      { homeId: "A2", awayId: "A3", homeGoals: 1, awayGoals: 2 }
-    ]
+    matches: []
   },
   {
     id: "B",
     name: "Grup B",
     teams: generateDefaultTeams("B"),
-    matches: [
-      { homeId: "B1", awayId: "B2", homeGoals: 2, awayGoals: 0 },
-      { homeId: "B3", awayId: "B4", homeGoals: 1, awayGoals: 1 },
-      { homeId: "B1", awayId: "B3", homeGoals: 3, awayGoals: 1 },
-      { homeId: "B2", awayId: "B4", homeGoals: 2, awayGoals: 1 },
-      { homeId: "B1", awayId: "B4", homeGoals: 3, awayGoals: 1 },
-      { homeId: "B2", awayId: "B3", homeGoals: 1, awayGoals: 2 }
-    ]
+    matches: []
   },
   {
     id: "C",
     name: "Grup C",
     teams: generateDefaultTeams("C"),
-    matches: [
-      { homeId: "C1", awayId: "C2", homeGoals: 2, awayGoals: 1 },
-      { homeId: "C3", awayId: "C4", homeGoals: 1, awayGoals: 1 },
-      { homeId: "C1", awayId: "C3", homeGoals: 1, awayGoals: 0 },
-      { homeId: "C2", awayId: "C4", homeGoals: 3, awayGoals: 1 },
-      { homeId: "C1", awayId: "C4", homeGoals: 3, awayGoals: 0 },
-      { homeId: "C2", awayId: "C3", homeGoals: 1, awayGoals: 2 }
-    ]
+    matches: []
   },
   {
     id: "D",
     name: "Grup D",
     teams: generateDefaultTeams("D"),
-    matches: [
-      { homeId: "D1", awayId: "D2", homeGoals: 2, awayGoals: 1 },
-      { homeId: "D3", awayId: "D4", homeGoals: 1, awayGoals: 1 },
-      { homeId: "D1", awayId: "D3", homeGoals: 2, awayGoals: 1 },
-      { homeId: "D2", awayId: "D4", homeGoals: 2, awayGoals: 0 },
-      { homeId: "D1", awayId: "D4", homeGoals: 3, awayGoals: 1 },
-      { homeId: "D2", awayId: "D3", homeGoals: 1, awayGoals: 2 }
-    ]
+    matches: []
   }
 ];
 
@@ -132,20 +104,53 @@ const normalizeData = (data) =>
     };
   });
 
-const getStandingsData = () => {
+const generateEmptyData = () =>
+  ["A", "B", "C", "D"].map((groupId) => ({
+    id: groupId,
+    name: `Grup ${groupId}`,
+    teams: generateDefaultTeams(groupId),
+    matches: []
+  }));
+
+const getLocalStorageStandings = () => {
   const stored = localStorage.getItem(STORAGE_KEY);
   if (!stored) {
-    return normalizeData(defaultStandingsData);
+    return null;
   }
 
   try {
     const parsed = JSON.parse(stored);
     if (!Array.isArray(parsed)) {
-      return normalizeData(defaultStandingsData);
+      return null;
     }
     return normalizeData(parsed);
   } catch (error) {
-    return normalizeData(defaultStandingsData);
+    return null;
+  }
+};
+
+const getDefaultStandings = () => normalizeData(generateEmptyData());
+
+const getStandingsData = () => {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (!stored) {
+    const initialData = generateEmptyData();
+    saveStandingsData(initialData);
+    return normalizeData(initialData);
+  }
+
+  try {
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed)) {
+      const initialData = generateEmptyData();
+      saveStandingsData(initialData);
+      return normalizeData(initialData);
+    }
+    return normalizeData(parsed);
+  } catch (error) {
+    const initialData = generateEmptyData();
+    saveStandingsData(initialData);
+    return normalizeData(initialData);
   }
 };
 
@@ -165,3 +170,7 @@ const resetStandingsData = () => {
 };
 
 const standingsData = getStandingsData();
+
+window.getLocalStorageStandings = getLocalStorageStandings;
+window.getDefaultStandings = getDefaultStandings;
+window.normalizeStandingsData = normalizeData;

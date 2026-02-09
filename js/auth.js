@@ -18,3 +18,12 @@ const requireAdminAccess = () => {
     window.location.href = "index.html";
   }
 };
+
+window.isAdminLoggedIn = isAdminLoggedIn;
+window.setAdminLoggedIn = setAdminLoggedIn;
+window.clearAdminLoggedIn = clearAdminLoggedIn;
+window.resetAdminAttempts = resetAdminAttempts;
+window.recordAdminFailedAttempt = recordAdminFailedAttempt;
+window.isAdminLocked = isAdminLocked;
+window.ADMIN_PASSWORD = ADMIN_PASSWORD;
+window.isAdmin = isAdminLoggedIn();

@@ -1,29 +1,19 @@
-if (typeof requireAdminAccess === "function") {
-  requireAdminAccess();
-}
-
 const adminLogoutButton = document.getElementById("adminLogout");
-const groupSelect = document.getElementById("groupSelect");
-const teamHomeSelect = document.getElementById("teamHome");
-const teamAwaySelect = document.getElementById("teamAway");
-const scoreHomeInput = document.getElementById("scoreHome");
-const scoreAwayInput = document.getElementById("scoreAway");
-const statusMessage = document.getElementById("statusMessage");
-const matchForm = document.getElementById("matchForm");
-const resetFormButton = document.getElementById("resetForm");
-const resetDataButton = document.getElementById("resetData");
-const scheduleForm = document.getElementById("scheduleForm");
-const scheduleGroup = document.getElementById("scheduleGroup");
-const scheduleTeam1 = document.getElementById("scheduleTeam1");
-const scheduleTeam2 = document.getElementById("scheduleTeam2");
-const scheduleDate = document.getElementById("scheduleDate");
-const scheduleTime = document.getElementById("scheduleTime");
-const scheduleScore1 = document.getElementById("scheduleScore1");
-const scheduleScore2 = document.getElementById("scheduleScore2");
-const scheduleStatus = document.getElementById("scheduleStatus");
-const scheduleStatusMessage = document.getElementById("scheduleStatusMessage");
-const scheduleSelect = document.getElementById("scheduleSelect");
-const scheduleDeleteButton = document.getElementById("scheduleDelete");
+const adminLoginForm = document.getElementById("adminLoginForm");
+const adminPasswordInput = document.getElementById("adminPassword");
+const adminLoginStatus = document.getElementById("adminLoginStatus");
+const adminLoginCard = document.getElementById("adminLoginCard");
+const adminPanel = document.getElementById("adminPanel");
+const firestoreMatchForm = document.getElementById("firestoreMatchForm");
+const firestoreGroupSelect = document.getElementById("firestoreGroup");
+const firestoreHomeSelect = document.getElementById("firestoreHome");
+const firestoreAwaySelect = document.getElementById("firestoreAway");
+const firestoreDateInput = document.getElementById("firestoreDate");
+const firestoreTimeInput = document.getElementById("firestoreTime");
+const firestoreMatchStatus = document.getElementById("firestoreMatchStatus");
+const firestoreScoreList = document.getElementById("firestoreScoreList");
+const firestoreStatusTabs = document.getElementById("firestoreStatusTabs");
+const firestoreGroupFilter = document.getElementById("firestoreGroupFilter");
 const teamForm = document.getElementById("teamForm");
 const teamGroupSelect = document.getElementById("teamGroupSelect");
 const teamNameInputs = [
@@ -34,19 +24,29 @@ const teamNameInputs = [
 ];
 const teamStatusMessage = document.getElementById("teamStatusMessage");
 
-const clearStatus = () => {
-  statusMessage.textContent = "";
-  statusMessage.classList.remove("status-success", "status-error");
-  statusMessage.classList.remove("status-pulse");
+let isAdmin = window.isAdmin === true;
+
+const setAdminUIState = (isLoggedIn) => {
+  isAdmin = isLoggedIn;
+  window.isAdmin = isLoggedIn;
+
+  if (adminLoginCard) {
+    adminLoginCard.classList.toggle("is-hidden", isLoggedIn);
+  }
+  if (adminPanel) {
+    adminPanel.classList.toggle("is-hidden", !isLoggedIn);
+  }
+  if (adminLogoutButton) {
+    adminLogoutButton.classList.toggle("is-hidden", !isLoggedIn);
+  }
 };
 
-const clearScheduleStatus = () => {
-  if (!scheduleStatusMessage) {
-    return;
+const ensureAdminAccess = () => {
+  if (isAdmin) {
+    return true;
   }
-  scheduleStatusMessage.textContent = "";
-  scheduleStatusMessage.classList.remove("status-success", "status-error");
-  scheduleStatusMessage.classList.remove("status-pulse");
+  alert("Akses ditolak");
+  return false;
 };
 
 const clearTeamStatus = () => {
@@ -56,22 +56,6 @@ const clearTeamStatus = () => {
   teamStatusMessage.textContent = "";
   teamStatusMessage.classList.remove("status-success", "status-error");
   teamStatusMessage.classList.remove("status-pulse");
-};
-
-const setStatus = (message, type) => {
-  statusMessage.textContent = message;
-  statusMessage.classList.remove("status-success", "status-error");
-  statusMessage.classList.add(type === "error" ? "status-error" : "status-success");
-};
-
-const setScheduleStatus = (message, type) => {
-  if (!scheduleStatusMessage) {
-    return;
-  }
-  scheduleStatusMessage.textContent = message;
-  scheduleStatusMessage.classList.remove("status-success", "status-error");
-  scheduleStatusMessage.classList.add(type === "error" ? "status-error" : "status-success");
-  scheduleStatusMessage.classList.add("status-pulse");
 };
 
 const setTeamStatus = (message, type) => {
@@ -96,259 +80,582 @@ const buildOptions = (select, options) => {
   });
 };
 
-const getSelectedGroup = (data) => data.find((group) => group.id === groupSelect.value);
-
-const getTeamsByGroup = (groupId) => {
-  const data = getStandingsData();
-  const group = data.find((item) => item.id === groupId);
-  return group ? group.teams : [];
-};
-
-const updateTeamOptions = (data) => {
-  const group = getSelectedGroup(data);
-  if (!group) {
-    return;
-  }
-
-  const teamOptions = group.teams.map((team) => ({ value: team.id, label: team.name }));
-  buildOptions(teamHomeSelect, teamOptions);
-  buildOptions(teamAwaySelect, teamOptions);
-
-  if (teamOptions.length > 1) {
-    teamAwaySelect.value = teamOptions[1].value;
-  }
-};
-
-const ensureDifferentTeams = () => {
-  if (teamHomeSelect.value !== teamAwaySelect.value) {
-    return;
-  }
-
-  const options = Array.from(teamAwaySelect.options).map((option) => option.value);
-  const fallback = options.find((value) => value !== teamHomeSelect.value);
-  if (fallback) {
-    teamAwaySelect.value = fallback;
-  }
-};
-
-const resetForm = () => {
-  const data = getStandingsData();
-  groupSelect.value = data[0]?.id || "";
-  updateTeamOptions(data);
-  scoreHomeInput.value = "";
-  scoreAwayInput.value = "";
-  clearStatus();
-};
-
 const isValidScore = (value) => Number.isInteger(value) && value >= 0;
 
-let scheduleState = [];
+const GROUP_ORDER = ["A", "B", "C", "D"];
+const MATCH_STATUSES = ["scheduled", "live", "finished"];
 
-const NEW_MATCH_VALUE = "new";
+let firestoreGroups = [];
+let firestoreMatches = [];
+let activeMatchStatus = "scheduled";
+let selectedGroup = "A";
 
-const createScheduleId = () => `SCH-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+const setActiveMatchStatus = (statusValue) => {
+  if (!MATCH_STATUSES.includes(statusValue)) {
+    return;
+  }
+  activeMatchStatus = statusValue;
+  if (firestoreStatusTabs) {
+    Array.from(firestoreStatusTabs.querySelectorAll("button[data-status]")).forEach((tab) => {
+      tab.classList.toggle("is-active", tab.dataset.status === activeMatchStatus);
+    });
+  }
+};
 
-const buildScheduleTeamOptions = () => {
-  const teamOptions = getTeamsByGroup(scheduleGroup.value).map((team) => ({
-    value: team.id,
-    label: team.name
-  }));
-  buildOptions(scheduleTeam1, teamOptions);
-  buildOptions(scheduleTeam2, teamOptions);
+const setSelectedGroup = (groupId) => {
+  if (!GROUP_ORDER.includes(groupId)) {
+    return;
+  }
+  selectedGroup = groupId;
+  if (firestoreGroupSelect) {
+    firestoreGroupSelect.value = groupId;
+  }
+  if (firestoreGroupFilter) {
+    firestoreGroupFilter.value = groupId;
+  }
+};
+
+const coerceGroupsArray = (groupsData) => {
+  if (Array.isArray(groupsData)) {
+    return groupsData;
+  }
+
+  if (groupsData && typeof groupsData === "object") {
+    return Object.entries(groupsData).map(([groupId, groupValue]) => {
+      if (Array.isArray(groupValue)) {
+        return {
+          id: groupId,
+          name: `Grup ${groupId}`,
+          teams: groupValue,
+          matches: []
+        };
+      }
+
+      if (groupValue && typeof groupValue === "object") {
+        return {
+          id: groupValue.id || groupId,
+          name: groupValue.name || `Grup ${groupId}`,
+          teams: Array.isArray(groupValue.teams) ? groupValue.teams : [],
+          matches: Array.isArray(groupValue.matches) ? groupValue.matches : []
+        };
+      }
+
+      return {
+        id: groupId,
+        name: `Grup ${groupId}`,
+        teams: [],
+        matches: []
+      };
+    });
+  }
+
+  return [];
+};
+
+const normalizeFirestoreTeams = (teams, groupId) =>
+  (teams || []).map((team, index) => {
+    if (typeof team === "string") {
+      return {
+        id: team,
+        name: team
+      };
+    }
+
+    const fallbackId = `${groupId}${index + 1}`;
+    return {
+      id: team.id || team.teamId || team.name || fallbackId,
+      name: team.name || team.label || team.id || fallbackId
+    };
+  });
+
+const updateGroupsMatches = (groupsData, match) => {
+  if (!match || !match.group) {
+    return groupsData;
+  }
+
+  const buildEntry = () => ({
+    id: match.id,
+    home: match.home,
+    away: match.away,
+    homeGoals: match.homeScore,
+    awayGoals: match.awayScore,
+    date: match.date,
+    time: match.time
+  });
+
+  const shouldInclude = match.status === "finished";
+
+  const filterEntries = (entries) =>
+    entries.filter((item) => {
+      if (!item) {
+        return false;
+      }
+      if (item.id && match.id) {
+        return item.id !== match.id;
+      }
+      if (item.home === match.home && item.away === match.away) {
+        if (item.date && item.time && match.date && match.time) {
+          return item.date !== match.date || item.time !== match.time;
+        }
+      }
+      return true;
+    });
+
+  if (Array.isArray(groupsData)) {
+    return groupsData.map((group) => {
+      const groupId = group.id || group.group || group.name;
+      if (groupId !== match.group) {
+        return group;
+      }
+
+      const nextMatches = filterEntries(Array.isArray(group.matches) ? group.matches : []);
+
+      if (shouldInclude) {
+        nextMatches.push(buildEntry());
+      }
+
+      return {
+        ...group,
+        matches: nextMatches
+      };
+    });
+  }
+
+  if (groupsData && typeof groupsData === "object") {
+    const nextGroups = { ...groupsData };
+    const groupValue = nextGroups[match.group];
+
+    if (Array.isArray(groupValue)) {
+      nextGroups[match.group] = {
+        id: match.group,
+        name: `Grup ${match.group}`,
+        teams: groupValue,
+        matches: shouldInclude ? [buildEntry()] : []
+      };
+      return nextGroups;
+    }
+
+    if (groupValue && typeof groupValue === "object") {
+      const nextMatches = filterEntries(Array.isArray(groupValue.matches) ? groupValue.matches : []);
+      if (shouldInclude) {
+        nextMatches.push(buildEntry());
+      }
+
+      nextGroups[match.group] = {
+        ...groupValue,
+        matches: nextMatches
+      };
+    }
+
+    return nextGroups;
+  }
+
+  return groupsData;
+};
+
+const removeGroupsMatch = (groupsData, matchId) => {
+  if (!matchId) {
+    return groupsData;
+  }
+
+  if (Array.isArray(groupsData)) {
+    return groupsData.map((group) => {
+      if (!Array.isArray(group.matches)) {
+        return group;
+      }
+      return {
+        ...group,
+        matches: group.matches.filter((item) => item?.id !== matchId)
+      };
+    });
+  }
+
+  if (groupsData && typeof groupsData === "object") {
+    const nextGroups = { ...groupsData };
+    Object.keys(nextGroups).forEach((groupKey) => {
+      const groupValue = nextGroups[groupKey];
+      if (groupValue && typeof groupValue === "object" && Array.isArray(groupValue.matches)) {
+        nextGroups[groupKey] = {
+          ...groupValue,
+          matches: groupValue.matches.filter((item) => item?.id !== matchId)
+        };
+      }
+    });
+    return nextGroups;
+  }
+
+  return groupsData;
+};
+
+const buildFirestoreGroupOptions = () => {
+  if (!firestoreGroupSelect) {
+    return;
+  }
+
+  const orderedGroups = [...firestoreGroups].sort(
+    (a, b) => GROUP_ORDER.indexOf(a.id) - GROUP_ORDER.indexOf(b.id)
+  );
+
+  firestoreGroupSelect.innerHTML = "";
+  if (firestoreGroupFilter) {
+    firestoreGroupFilter.innerHTML = "";
+  }
+
+  orderedGroups.forEach((group) => {
+    const option = document.createElement("option");
+    option.value = group.id;
+    option.textContent = group.name || `Grup ${group.id}`;
+    firestoreGroupSelect.appendChild(option);
+
+    if (firestoreGroupFilter) {
+      const filterOption = document.createElement("option");
+      filterOption.value = group.id;
+      filterOption.textContent = group.name || `Grup ${group.id}`;
+      firestoreGroupFilter.appendChild(filterOption);
+    }
+  });
+
+  const defaultGroup =
+    orderedGroups.find((group) => group.id === "A")?.id || orderedGroups[0]?.id;
+  if (defaultGroup) {
+    setSelectedGroup(defaultGroup);
+  }
+};
+
+const updateFirestoreTeamOptions = () => {
+  if (!firestoreGroupSelect || !firestoreHomeSelect || !firestoreAwaySelect) {
+    return;
+  }
+
+  const group = firestoreGroups.find((item) => item.id === firestoreGroupSelect.value);
+  const teamOptions = group
+    ? normalizeFirestoreTeams(group.teams, group.id).map((team) => ({
+        value: team.name,
+        label: team.name
+      }))
+    : [];
+
+  buildOptions(firestoreHomeSelect, teamOptions);
+  buildOptions(firestoreAwaySelect, teamOptions);
 
   if (teamOptions.length > 1) {
-    scheduleTeam2.value = teamOptions[1].value;
+    firestoreAwaySelect.value = teamOptions[1].value;
   }
 };
 
-const buildScheduleLabel = (match, teamLookup) => {
-  const team1Name = teamLookup.get(match.team1Id) || "TBD";
-  const team2Name = teamLookup.get(match.team2Id) || "TBD";
-  return `${team1Name} vs ${team2Name} | Grup ${match.group} | ${match.date} ${match.time}`;
-};
-
-const renderScheduleOptions = () => {
-  if (!scheduleSelect) {
+const loadFirestoreGroups = async () => {
+  if (!ensureAdminAccess()) {
     return;
   }
 
-  const teamLookup = new Map();
-  getStandingsData().forEach((group) => {
-    group.teams.forEach((team) => {
-      teamLookup.set(team.id, team.name);
-    });
-  });
+  try {
+    const [{ doc, getDoc }, { db }] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+      import("./firebase.js")
+    ]);
 
-  scheduleSelect.innerHTML = "";
-
-  const newOption = document.createElement("option");
-  newOption.value = NEW_MATCH_VALUE;
-  newOption.textContent = "Buat Jadwal Baru";
-  scheduleSelect.appendChild(newOption);
-
-  scheduleState.forEach((match) => {
-    const option = document.createElement("option");
-    option.value = match.id;
-    option.textContent = buildScheduleLabel(match, teamLookup);
-    scheduleSelect.appendChild(option);
-  });
-};
-
-const resetScheduleForm = () => {
-  scheduleGroup.value = "A";
-  buildScheduleTeamOptions();
-  scheduleDate.value = "";
-  scheduleTime.value = "";
-  scheduleScore1.value = "";
-  scheduleScore2.value = "";
-  scheduleStatus.value = "upcoming";
-};
-
-const getScheduleMatchById = (matchId) =>
-  scheduleState.find((match) => match.id === matchId);
-
-const fillScheduleForm = (match) => {
-  if (!match) {
-    resetScheduleForm();
-    return;
-  }
-
-  scheduleGroup.value = match.group;
-  buildScheduleTeamOptions();
-  scheduleTeam1.value = match.team1Id;
-  scheduleTeam2.value = match.team2Id;
-  scheduleDate.value = match.date;
-  scheduleTime.value = match.time;
-  scheduleScore1.value = match.score1 ?? "";
-  scheduleScore2.value = match.score2 ?? "";
-  scheduleStatus.value = match.status;
-};
-
-const ensureDifferentScheduleTeams = () => {
-  if (scheduleTeam1.value !== scheduleTeam2.value) {
-    return;
-  }
-
-  const options = Array.from(scheduleTeam2.options).map((option) => option.value);
-  const fallback = options.find((value) => value !== scheduleTeam1.value);
-  if (fallback) {
-    scheduleTeam2.value = fallback;
-  }
-};
-
-const updateMatch = (matchId, updatedData) => {
-  const existingIndex = scheduleState.findIndex((match) => match.id === matchId);
-  if (existingIndex === -1) {
-    scheduleState.push({ id: matchId, ...updatedData });
-  } else {
-    scheduleState[existingIndex] = {
-      ...scheduleState[existingIndex],
-      ...updatedData
-    };
-  }
-
-  saveScheduleToStorage(scheduleState);
-};
-
-const deleteMatch = (matchId) => {
-  scheduleState = scheduleState.filter((match) => match.id !== matchId);
-  saveScheduleToStorage(scheduleState);
-};
-
-const handleScheduleSubmit = (event) => {
-  event.preventDefault();
-  clearScheduleStatus();
-
-  if (scheduleTeam1.value === scheduleTeam2.value) {
-    setScheduleStatus("Team 1 dan Team 2 tidak boleh sama.", "error");
-    return;
-  }
-
-  const groupTeams = getTeamsByGroup(scheduleGroup.value).map((team) => team.id);
-  if (!groupTeams.includes(scheduleTeam1.value) || !groupTeams.includes(scheduleTeam2.value)) {
-    setScheduleStatus("Team harus berasal dari grup yang sama.", "error");
-    return;
-  }
-
-  const score1Value = scheduleScore1.value === "" ? null : Number.parseInt(scheduleScore1.value, 10);
-  const score2Value = scheduleScore2.value === "" ? null : Number.parseInt(scheduleScore2.value, 10);
-  const hasScore = isValidScore(score1Value) && isValidScore(score2Value);
-  const statusValue = hasScore ? "finished" : scheduleStatus.value;
-
-  if (statusValue === "finished" && !hasScore) {
-    setScheduleStatus("Skor wajib diisi jika status finished.", "error");
-    return;
-  }
-
-  const selectedId = scheduleSelect ? scheduleSelect.value : NEW_MATCH_VALUE;
-  const matchId = selectedId === NEW_MATCH_VALUE ? createScheduleId() : selectedId;
-
-  updateMatch(matchId, {
-    group: scheduleGroup.value,
-    team1Id: scheduleTeam1.value,
-    team2Id: scheduleTeam2.value,
-    date: scheduleDate.value,
-    time: scheduleTime.value,
-    status: statusValue,
-    score1: statusValue === "finished" ? score1Value : null,
-    score2: statusValue === "finished" ? score2Value : null
-  });
-
-  scheduleState = loadScheduleFromStorage();
-  renderScheduleOptions();
-  if (scheduleSelect) {
-    scheduleSelect.value = matchId;
-  }
-  scheduleStatus.value = statusValue;
-  setScheduleStatus("Jadwal berhasil disimpan.", "success");
-};
-
-const handleScheduleSelect = () => {
-  clearScheduleStatus();
-  if (!scheduleSelect) {
-    return;
-  }
-
-  const selectedId = scheduleSelect.value;
-  if (selectedId === NEW_MATCH_VALUE) {
-    resetScheduleForm();
-    if (scheduleDeleteButton) {
-      scheduleDeleteButton.disabled = true;
+    const docRef = doc(db, "tournament", "main");
+    const snapshot = await getDoc(docRef);
+    if (!snapshot.exists()) {
+      firestoreGroups = [];
+      firestoreMatches = [];
+      buildFirestoreGroupOptions();
+      updateFirestoreTeamOptions();
+      renderFirestoreMatches();
+      return;
     }
-    return;
-  }
 
-  const match = getScheduleMatchById(selectedId);
-  fillScheduleForm(match);
-  if (scheduleDeleteButton) {
-    scheduleDeleteButton.disabled = false;
+    const data = snapshot.data();
+    firestoreGroups = coerceGroupsArray(data?.groups) || [];
+    firestoreMatches = Array.isArray(data?.matches) ? data.matches : [];
+    buildFirestoreGroupOptions();
+    updateFirestoreTeamOptions();
+    if (!firestoreMatches.some((match) => match?.status === activeMatchStatus)) {
+      const nextStatus =
+        MATCH_STATUSES.find((status) => firestoreMatches.some((match) => match?.status === status)) ||
+        "scheduled";
+      setActiveMatchStatus(nextStatus);
+    } else {
+      setActiveMatchStatus(activeMatchStatus);
+    }
+    renderFirestoreMatches();
+  } catch (error) {
+    console.log("Load Firestore groups error:", error);
   }
 };
 
-const handleScheduleDelete = () => {
-  if (!scheduleSelect) {
+const isValidNonNegativeScore = (value) =>
+  Number.isInteger(value) && value >= 0;
+
+const renderFirestoreMatches = () => {
+  if (!firestoreScoreList) {
     return;
   }
 
-  const selectedId = scheduleSelect.value;
-  if (selectedId === NEW_MATCH_VALUE) {
+  firestoreScoreList.innerHTML = "";
+
+  const list = firestoreMatches.filter(
+    (match) =>
+      match &&
+      match.status === activeMatchStatus &&
+      (!selectedGroup || match.group === selectedGroup)
+  );
+  if (list.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "match-time";
+    empty.textContent = "Tidak ada match.";
+    firestoreScoreList.appendChild(empty);
     return;
   }
 
-  const confirmed = window.confirm("Hapus jadwal pertandingan ini?");
-  if (!confirmed) {
-    return;
-  }
+  list.forEach((match) => {
+    const item = document.createElement("div");
+    item.className = "admin-match-card";
 
-  deleteMatch(selectedId);
-  scheduleState = loadScheduleFromStorage();
-  renderScheduleOptions();
-  scheduleSelect.value = NEW_MATCH_VALUE;
-  resetScheduleForm();
-  if (scheduleDeleteButton) {
-    scheduleDeleteButton.disabled = true;
-  }
-  setScheduleStatus("Jadwal berhasil dihapus.", "success");
+    const head = document.createElement("div");
+    head.className = "admin-match-head";
+
+    const meta = document.createElement("div");
+    meta.className = "admin-match-meta";
+
+    const teams = document.createElement("span");
+    teams.className = "admin-team-label";
+    teams.textContent = `${match.home} vs ${match.away}`;
+
+    const time = document.createElement("span");
+    time.className = "match-score";
+    time.textContent = `${match.date} | ${match.time}`;
+
+    const statusPill = document.createElement("span");
+    statusPill.className = "admin-match-status";
+    statusPill.textContent = match.status || "scheduled";
+
+    meta.appendChild(teams);
+    meta.appendChild(time);
+    meta.appendChild(statusPill);
+
+    const inputWrap = document.createElement("div");
+    inputWrap.className = "admin-score-row";
+
+    const homeLabel = document.createElement("span");
+    homeLabel.className = "admin-team-label";
+    homeLabel.textContent = match.home;
+
+    const homeInput = document.createElement("input");
+    homeInput.type = "number";
+    homeInput.min = "0";
+    homeInput.step = "1";
+    homeInput.placeholder = "Skor home";
+    homeInput.className = "admin-score-input";
+    homeInput.value = Number.isFinite(match.homeScore) ? match.homeScore : "";
+
+    const divider = document.createElement("span");
+    divider.className = "admin-score-divider";
+    divider.textContent = "-";
+
+    const awayInput = document.createElement("input");
+    awayInput.type = "number";
+    awayInput.min = "0";
+    awayInput.step = "1";
+    awayInput.placeholder = "Skor away";
+    awayInput.className = "admin-score-input";
+    awayInput.value = Number.isFinite(match.awayScore) ? match.awayScore : "";
+
+    const awayLabel = document.createElement("span");
+    awayLabel.className = "admin-team-label";
+    awayLabel.textContent = match.away;
+
+    const statusField = document.createElement("select");
+    statusField.className = "admin-match-status";
+    MATCH_STATUSES.forEach((status) => {
+      const option = document.createElement("option");
+      option.value = status;
+      option.textContent = status;
+      statusField.appendChild(option);
+    });
+    statusField.value = match.status || "scheduled";
+
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.value = match.date || "";
+    dateInput.className = "admin-date-input";
+
+    const timeInput = document.createElement("input");
+    timeInput.type = "time";
+    timeInput.value = match.time || "";
+    timeInput.className = "admin-time-input";
+
+    const syncScoreInputs = () => {
+      const statusValue = statusField.value;
+      const isEditable = statusValue === "live";
+      const isLocked = statusValue === "finished";
+      homeInput.disabled = !isEditable;
+      awayInput.disabled = !isEditable;
+      homeInput.readOnly = isLocked;
+      awayInput.readOnly = isLocked;
+      statusPill.textContent = statusValue;
+    };
+    syncScoreInputs();
+    statusField.addEventListener("change", syncScoreInputs);
+
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "btn btn-primary";
+    saveButton.textContent = "Simpan";
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "btn btn-danger";
+    deleteButton.textContent = "Hapus";
+
+    saveButton.addEventListener("click", async () => {
+      if (!ensureAdminAccess()) {
+        return;
+      }
+
+      const statusValue = statusField.value;
+      let homeScoreValue = null;
+      let awayScoreValue = null;
+
+      if (statusValue === "live" || statusValue === "finished") {
+        homeScoreValue = Number.parseInt(homeInput.value, 10);
+        awayScoreValue = Number.parseInt(awayInput.value, 10);
+
+        if (!isValidNonNegativeScore(homeScoreValue) || !isValidNonNegativeScore(awayScoreValue)) {
+          alert("Skor harus angka dan tidak negatif.");
+          return;
+        }
+      }
+
+      if (!dateInput.value || !timeInput.value) {
+        alert("Tanggal dan jam harus diisi.");
+        return;
+      }
+
+      try {
+        const [{ doc, getDoc, setDoc }, { db }] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+          import("./firebase.js")
+        ]);
+
+        const docRef = doc(db, "tournament", "main");
+        const snapshot = await getDoc(docRef);
+        const data = snapshot.exists() ? snapshot.data() : {};
+        const existingMatches = Array.isArray(data?.matches) ? data.matches : [];
+
+        const nextMatches = existingMatches.map((item) => {
+          if (item?.id !== match.id) {
+            return item;
+          }
+          return {
+            ...item,
+            homeScore: homeScoreValue,
+            awayScore: awayScoreValue,
+            status: statusValue,
+            date: dateInput.value,
+            time: timeInput.value
+          };
+        });
+
+        const updatedMatch = {
+          ...match,
+          homeScore: homeScoreValue,
+          awayScore: awayScoreValue,
+          status: statusValue,
+          date: dateInput.value,
+          time: timeInput.value
+        };
+
+        const nextGroups = updateGroupsMatches(data?.groups, updatedMatch);
+
+        await setDoc(
+          docRef,
+          {
+            matches: nextMatches,
+            groups: nextGroups
+          },
+          { merge: true }
+        );
+        try {
+          const module = await import("./app.js");
+          if (module?.rebuildStandingsFromMatches) {
+            await module.rebuildStandingsFromMatches();
+          }
+        } catch (rebuildError) {
+          console.log("Rebuild standings error:", rebuildError);
+        }
+        await loadFirestoreGroups();
+      } catch (error) {
+        console.log("Update match score error:", error);
+      }
+    });
+
+    deleteButton.addEventListener("click", async () => {
+      if (!ensureAdminAccess()) {
+        return;
+      }
+
+      const confirmed = window.confirm("Hapus pertandingan ini?");
+      if (!confirmed) {
+        return;
+      }
+
+      try {
+        const [{ doc, getDoc, setDoc }, { db }] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+          import("./firebase.js")
+        ]);
+
+        const docRef = doc(db, "tournament", "main");
+        const snapshot = await getDoc(docRef);
+        const data = snapshot.exists() ? snapshot.data() : {};
+        const existingMatches = Array.isArray(data?.matches) ? data.matches : [];
+        const nextMatches = existingMatches.filter((item) => item?.id !== match.id);
+        const nextGroups = removeGroupsMatch(data?.groups, match.id);
+
+        await setDoc(
+          docRef,
+          {
+            matches: nextMatches,
+            groups: nextGroups
+          },
+          { merge: true }
+        );
+        try {
+          const module = await import("./app.js");
+          if (module?.rebuildStandingsFromMatches) {
+            await module.rebuildStandingsFromMatches();
+          }
+        } catch (rebuildError) {
+          console.log("Rebuild standings error:", rebuildError);
+        }
+        await loadFirestoreGroups();
+      } catch (error) {
+        console.log("Delete match error:", error);
+      }
+    });
+
+    inputWrap.appendChild(homeLabel);
+    inputWrap.appendChild(homeInput);
+    inputWrap.appendChild(divider);
+    inputWrap.appendChild(awayInput);
+    inputWrap.appendChild(awayLabel);
+
+    const actions = document.createElement("div");
+    actions.className = "admin-match-actions";
+    actions.appendChild(statusField);
+    actions.appendChild(dateInput);
+    actions.appendChild(timeInput);
+    actions.appendChild(saveButton);
+    actions.appendChild(deleteButton);
+
+    head.appendChild(meta);
+    item.appendChild(head);
+    item.appendChild(inputWrap);
+    item.appendChild(actions);
+
+    firestoreScoreList.appendChild(item);
+  });
 };
 
 const fillTeamInputs = (groupId) => {
@@ -367,6 +674,9 @@ const fillTeamInputs = (groupId) => {
 
 const handleTeamSubmit = (event) => {
   event.preventDefault();
+  if (!ensureAdminAccess()) {
+    return;
+  }
   clearTeamStatus();
 
   const groupId = teamGroupSelect.value;
@@ -398,11 +708,12 @@ const handleTeamSubmit = (event) => {
   saveStandingsData(data);
   setTeamStatus("Nama tim berhasil diperbarui.", "success");
   updateTeamOptions(data);
-  buildScheduleTeamOptions();
-  renderScheduleOptions();
 };
 
 const resetData = () => {
+  if (!ensureAdminAccess()) {
+    return;
+  }
   const confirmed = window.confirm("Yakin ingin mereset semua data klasemen?");
   if (!confirmed) {
     return;
@@ -419,8 +730,43 @@ const resetData = () => {
   }, 2500);
 };
 
+const handleResetFirestoreStandings = async () => {
+  try {
+    const module = await import("./app.js");
+    if (module?.resetStandingsFromGroups) {
+      await module.resetStandingsFromGroups();
+    }
+  } catch (error) {
+    console.log("Reset standings error:", error);
+  }
+};
+
+const handleResetKlasemen = async () => {
+  if (!ensureAdminAccess()) {
+    return;
+  }
+
+  const confirmed = window.confirm("Yakin reset klasemen?");
+  if (!confirmed) {
+    return;
+  }
+
+  try {
+    const module = await import("./app.js");
+    if (module?.rebuildStandingsFromMatches) {
+      await module.rebuildStandingsFromMatches();
+    }
+    await loadFirestoreGroups();
+  } catch (error) {
+    console.log("Reset klasemen error:", error);
+  }
+};
+
 const handleSubmit = (event) => {
   event.preventDefault();
+  if (!ensureAdminAccess()) {
+    return;
+  }
   clearStatus();
 
   const data = getStandingsData();
@@ -462,6 +808,85 @@ const handleSubmit = (event) => {
   scoreAwayInput.value = "";
 };
 
+const setFirestoreMatchStatus = (message, type) => {
+  if (!firestoreMatchStatus) {
+    return;
+  }
+
+  firestoreMatchStatus.textContent = message;
+  firestoreMatchStatus.classList.remove("status-success", "status-error");
+  firestoreMatchStatus.classList.add(type === "error" ? "status-error" : "status-success");
+  firestoreMatchStatus.classList.add("status-pulse");
+};
+
+const handleFirestoreMatchSubmit = async (event) => {
+  event.preventDefault();
+  if (!ensureAdminAccess()) {
+    return;
+  }
+
+  if (
+    !firestoreGroupSelect ||
+    !firestoreHomeSelect ||
+    !firestoreAwaySelect ||
+    !firestoreDateInput ||
+    !firestoreTimeInput
+  ) {
+    return;
+  }
+
+  if (firestoreHomeSelect.value === firestoreAwaySelect.value) {
+    setFirestoreMatchStatus("Tim home dan away tidak boleh sama.", "error");
+    return;
+  }
+
+  const group = firestoreGroups.find((item) => item.id === firestoreGroupSelect.value);
+  if (!group) {
+    setFirestoreMatchStatus("Grup tidak ditemukan.", "error");
+    return;
+  }
+
+  const teams = normalizeFirestoreTeams(group.teams, group.id).map((team) => team.name);
+  if (!teams.includes(firestoreHomeSelect.value) || !teams.includes(firestoreAwaySelect.value)) {
+    setFirestoreMatchStatus("Tim harus berasal dari grup yang sama.", "error");
+    return;
+  }
+
+  const match = {
+    id: `MATCH-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    group: group.id,
+    home: firestoreHomeSelect.value,
+    away: firestoreAwaySelect.value,
+    homeScore: null,
+    awayScore: null,
+    date: firestoreDateInput.value,
+    time: firestoreTimeInput.value,
+    status: "scheduled"
+  };
+
+  try {
+    const [{ doc, getDoc, setDoc }, { db }] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+      import("./firebase.js")
+    ]);
+
+    const docRef = doc(db, "tournament", "main");
+    const snapshot = await getDoc(docRef);
+    const data = snapshot.exists() ? snapshot.data() : {};
+    const existingMatches = Array.isArray(data?.matches) ? data.matches : [];
+    const nextMatches = [...existingMatches, match];
+
+    await setDoc(docRef, { matches: nextMatches }, { merge: true });
+    setFirestoreMatchStatus("Jadwal berhasil disimpan ke Firestore.", "success");
+    firestoreDateInput.value = "";
+    firestoreTimeInput.value = "";
+    await loadFirestoreGroups();
+  } catch (error) {
+    console.log("Save Firestore match error:", error);
+    setFirestoreMatchStatus("Gagal menyimpan jadwal.", "error");
+  }
+};
+
 const initAdmin = () => {
   const data = getStandingsData();
   const groupLabels = data.map((group) => ({ id: group.id, name: group.name }));
@@ -478,45 +903,94 @@ const initAdmin = () => {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-  initAdmin();
-  scheduleState = typeof loadScheduleFromStorage === "function" ? loadScheduleFromStorage() : [];
-  buildScheduleTeamOptions();
-  renderScheduleOptions();
-  if (scheduleSelect) {
-    scheduleSelect.value = NEW_MATCH_VALUE;
+  setAdminUIState(isAdmin);
+
+  if (adminLoginForm && adminPasswordInput && adminLoginStatus) {
+    adminLoginForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+
+      const value = adminPasswordInput.value.trim();
+      const storedPassword = window.ADMIN_PASSWORD;
+      if (typeof storedPassword !== "undefined" && value === storedPassword) {
+        if (typeof setAdminLoggedIn === "function") {
+          setAdminLoggedIn();
+        }
+        if (typeof resetAdminAttempts === "function") {
+          resetAdminAttempts();
+        }
+        adminPasswordInput.value = "";
+        adminLoginStatus.textContent = "";
+        adminLoginStatus.classList.remove("status-error");
+        setAdminUIState(true);
+        loadFirestoreGroups();
+        return;
+      }
+
+      if (typeof recordAdminFailedAttempt === "function") {
+        recordAdminFailedAttempt();
+      }
+      adminLoginStatus.textContent = "Password salah";
+      adminLoginStatus.classList.add("status-error");
+    });
   }
-  resetScheduleForm();
-  if (scheduleDeleteButton) {
-    scheduleDeleteButton.disabled = true;
-  }
+
   if (teamGroupSelect) {
     fillTeamInputs(teamGroupSelect.value);
   }
 
-  groupSelect.addEventListener("change", () => {
-    const data = getStandingsData();
-    updateTeamOptions(data);
-    clearStatus();
-  });
-
-  teamHomeSelect.addEventListener("change", ensureDifferentTeams);
-  teamAwaySelect.addEventListener("change", ensureDifferentTeams);
-
-  matchForm.addEventListener("submit", handleSubmit);
-  resetFormButton.addEventListener("click", resetForm);
-  resetDataButton.addEventListener("click", resetData);
-  scheduleGroup.addEventListener("change", () => {
-    buildScheduleTeamOptions();
-    clearScheduleStatus();
-  });
-  scheduleTeam1.addEventListener("change", ensureDifferentScheduleTeams);
-  scheduleTeam2.addEventListener("change", ensureDifferentScheduleTeams);
-  scheduleForm.addEventListener("submit", handleScheduleSubmit);
-  if (scheduleSelect) {
-    scheduleSelect.addEventListener("change", handleScheduleSelect);
+  if (isAdmin) {
+    loadFirestoreGroups();
   }
-  if (scheduleDeleteButton) {
-    scheduleDeleteButton.addEventListener("click", handleScheduleDelete);
+
+  setActiveMatchStatus(activeMatchStatus);
+
+  if (firestoreGroupSelect) {
+    firestoreGroupSelect.addEventListener("change", (event) => {
+      setSelectedGroup(event.target.value);
+      updateFirestoreTeamOptions();
+      renderFirestoreMatches();
+    });
+  }
+  if (firestoreGroupFilter) {
+    firestoreGroupFilter.addEventListener("change", (event) => {
+      setSelectedGroup(event.target.value);
+      renderFirestoreMatches();
+    });
+  }
+  if (firestoreHomeSelect && firestoreAwaySelect) {
+    firestoreHomeSelect.addEventListener("change", () => {
+      if (firestoreHomeSelect.value === firestoreAwaySelect.value) {
+        const options = Array.from(firestoreAwaySelect.options).map((option) => option.value);
+        const fallback = options.find((value) => value !== firestoreHomeSelect.value);
+        if (fallback) {
+          firestoreAwaySelect.value = fallback;
+        }
+      }
+    });
+    firestoreAwaySelect.addEventListener("change", () => {
+      if (firestoreHomeSelect.value === firestoreAwaySelect.value) {
+        const options = Array.from(firestoreHomeSelect.options).map((option) => option.value);
+        const fallback = options.find((value) => value !== firestoreAwaySelect.value);
+        if (fallback) {
+          firestoreHomeSelect.value = fallback;
+        }
+      }
+    });
+  }
+  if (firestoreMatchForm) {
+    firestoreMatchForm.addEventListener("submit", handleFirestoreMatchSubmit);
+  }
+  if (firestoreStatusTabs) {
+    firestoreStatusTabs.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-status]");
+      if (!button) {
+        return;
+      }
+
+      const statusValue = button.getAttribute("data-status");
+      setActiveMatchStatus(statusValue);
+      renderFirestoreMatches();
+    });
   }
   if (teamGroupSelect) {
     teamGroupSelect.addEventListener("change", () => {
@@ -529,8 +1003,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   if (adminLogoutButton) {
     adminLogoutButton.addEventListener("click", () => {
-      clearAdminLoggedIn();
-      window.location.href = "index.html";
+      if (typeof clearAdminLoggedIn === "function") {
+        clearAdminLoggedIn();
+      }
+      setAdminUIState(false);
     });
   }
 });

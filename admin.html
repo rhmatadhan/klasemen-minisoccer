@@ -17,7 +17,9 @@
     <div class="bg-orb orb-2"></div>
 
     <header class="site-header">
-      <button class="admin-link admin-logout" type="button" id="adminLogout">Logout</button>
+      <button class="admin-link admin-logout is-hidden" type="button" id="adminLogout">
+        Logout
+      </button>
       <div class="header-content">
         <p class="league-tag">Admin Panel</p>
         <h1>Input Skor Pertandingan</h1>
@@ -27,106 +29,87 @@
     </header>
 
     <main class="container">
-      <section class="admin-card">
-        <form class="admin-form" id="matchForm">
-          <div class="form-grid">
-            <div class="form-field">
-              <label for="groupSelect">Grup</label>
-              <select id="groupSelect" required></select>
-            </div>
-            <div class="form-field">
-              <label for="teamHome">Tim 1</label>
-              <select id="teamHome" required></select>
-            </div>
-            <div class="form-field">
-              <label for="teamAway">Tim 2</label>
-              <select id="teamAway" required></select>
-            </div>
-            <div class="form-field">
-              <label for="scoreHome">Skor Tim 1</label>
-              <input id="scoreHome" type="number" min="0" step="1" required />
-            </div>
-            <div class="form-field">
-              <label for="scoreAway">Skor Tim 2</label>
-              <input id="scoreAway" type="number" min="0" step="1" required />
-            </div>
+      <section class="admin-card" id="adminLoginCard">
+        <form class="admin-form" id="adminLoginForm">
+          <div class="form-field">
+            <label for="adminPassword">Password Admin</label>
+            <input
+              id="adminPassword"
+              type="password"
+              placeholder="Masukkan password"
+              autocomplete="current-password"
+              required
+            />
           </div>
           <div class="form-actions">
-            <button class="btn btn-primary" type="submit">Simpan Skor</button>
-            <button class="btn btn-secondary" type="button" id="resetForm">Reset Form</button>
-            <button class="btn btn-danger" type="button" id="resetData">Reset Data</button>
+            <button class="btn btn-primary" type="submit" id="adminLoginButton">Masuk</button>
           </div>
-          <p class="status-message" id="statusMessage"></p>
+          <p class="status-message" id="adminLoginStatus"></p>
         </form>
       </section>
-      <section class="schedule-editor-section">
-        <div class="section-header">
-          <h2>Edit Jadwal</h2>
-          <p>Kelola jadwal pertandingan babak grup.</p>
-        </div>
-        <div class="schedule-editor-card">
-          <form class="admin-form" id="scheduleForm">
-            <div class="form-field">
-              <label for="scheduleSelect">Pilih Jadwal Pertandingan</label>
-              <select id="scheduleSelect" required></select>
-            </div>
-            <div class="form-field">
-              <label for="scheduleGroup">Pilih Grup</label>
-              <select id="scheduleGroup" required>
-                <option value="A">A</option>
-                <option value="B">B</option>
-                <option value="C">C</option>
-                <option value="D">D</option>
-              </select>
-            </div>
+
+      <div id="adminPanel" class="is-hidden">
+        <section class="admin-card">
+          <div class="section-header">
+            <h2>Input Jadwal Pertandingan</h2>
+            <p>Tambah dan atur jadwal pertandingan babak grup.</p>
+          </div>
+          <form class="admin-form" id="firestoreMatchForm">
             <div class="form-grid">
               <div class="form-field">
-                <label for="scheduleTeam1">Team 1</label>
-                <select id="scheduleTeam1" required></select>
+                <label for="firestoreGroup">Grup</label>
+                <select id="firestoreGroup" required></select>
               </div>
               <div class="form-field">
-                <label for="scheduleTeam2">Team 2</label>
-                <select id="scheduleTeam2" required></select>
+                <label for="firestoreHome">Tim Home</label>
+                <select id="firestoreHome" required></select>
               </div>
               <div class="form-field">
-                <label for="scheduleDate">Tanggal</label>
-                <input id="scheduleDate" type="date" required />
+                <label for="firestoreAway">Tim Away</label>
+                <select id="firestoreAway" required></select>
               </div>
               <div class="form-field">
-                <label for="scheduleTime">Jam</label>
-                <input id="scheduleTime" type="time" required />
+                <label for="firestoreDate">Tanggal</label>
+                <input id="firestoreDate" type="date" required />
               </div>
               <div class="form-field">
-                <label for="scheduleScore1">Skor Tim 1</label>
-                <input id="scheduleScore1" type="number" min="0" step="1" />
-              </div>
-              <div class="form-field">
-                <label for="scheduleStatus">Status</label>
-                <select id="scheduleStatus" required>
-                  <option value="upcoming">upcoming</option>
-                  <option value="finished">finished</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label for="scheduleScore2">Skor Tim 2</label>
-                <input id="scheduleScore2" type="number" min="0" step="1" />
+                <label for="firestoreTime">Jam</label>
+                <input id="firestoreTime" type="time" required />
               </div>
             </div>
             <div class="form-actions">
-              <button class="btn btn-primary" type="submit">Simpan Jadwal</button>
-              <button class="btn btn-danger" type="button" id="scheduleDelete">Hapus Jadwal</button>
+              <button class="btn btn-primary" type="submit">Simpan Jadwal (Firestore)</button>
             </div>
-            <p class="status-message" id="scheduleStatusMessage"></p>
+            <p class="status-message" id="firestoreMatchStatus"></p>
           </form>
-        </div>
-      </section>
-      <section class="team-management-section">
-        <div class="section-header">
-          <h2>Manajemen Tim</h2>
-          <p>Ubah nama tim pada setiap grup.</p>
-        </div>
-        <div class="team-management-card">
-          <form class="admin-form" id="teamForm">
+        </section>
+        <section class="admin-card" id="firestoreScoreSection">
+          <div class="section-header">
+            <h2>Input Skor Pertandingan</h2>
+            <p>Kelola skor dan status match secara real-time.</p>
+          </div>
+          <div class="admin-match-toolbar">
+            <div class="admin-tabs" id="firestoreStatusTabs">
+              <button class="admin-tab is-active" type="button" data-status="scheduled">
+                Scheduled
+              </button>
+              <button class="admin-tab" type="button" data-status="live">Live</button>
+              <button class="admin-tab" type="button" data-status="finished">Finished</button>
+            </div>
+            <div class="form-field admin-group-filter">
+              <label for="firestoreGroupFilter">Grup</label>
+              <select id="firestoreGroupFilter"></select>
+            </div>
+          </div>
+          <div class="admin-match-list" id="firestoreScoreList"></div>
+        </section>
+        <section class="team-management-section">
+          <div class="section-header">
+            <h2>Manajemen Tim</h2>
+            <p>Ubah nama tim pada setiap grup.</p>
+          </div>
+          <div class="team-management-card">
+            <form class="admin-form" id="teamForm">
             <div class="form-field">
               <label for="teamGroupSelect">Pilih Grup</label>
               <select id="teamGroupSelect" required>
@@ -158,14 +141,14 @@
               <button class="btn btn-primary" type="submit">Simpan Tim</button>
             </div>
             <p class="status-message" id="teamStatusMessage"></p>
-          </form>
-        </div>
-      </section>
+            </form>
+          </div>
+        </section>
+      </div>
     </main>
 
     <script src="js/auth.js"></script>
     <script src="js/data.js"></script>
-    <script src="js/schedule.js"></script>
     <script src="js/admin.js"></script>
   </body>
 </html>

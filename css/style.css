@@ -300,6 +300,130 @@ body {
   gap: 20px;
 }
 
+.admin-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+
+.admin-match-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-group-filter {
+  min-width: 160px;
+}
+
+.admin-tab {
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.35);
+  color: var(--text);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border 0.2s ease, transform 0.2s ease, color 0.2s ease;
+}
+
+.admin-tab.is-active {
+  border-color: rgba(53, 195, 255, 0.6);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.admin-match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-match-card {
+  background: rgba(17, 24, 39, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-match-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.admin-match-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-match-status {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.4);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.admin-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-score-input {
+  width: 72px;
+  text-align: center;
+  padding: 10px 8px;
+  background: var(--bg-soft);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.admin-score-divider {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.admin-team-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.admin-match-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-date-input,
+.admin-time-input,
+.admin-match-actions select {
+  min-width: 150px;
+  background: var(--bg-soft);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -391,6 +515,10 @@ body {
   opacity: 0.6;
   transform: none;
   box-shadow: none;
+}
+
+.is-hidden {
+  display: none !important;
 }
 
 .status-message {
