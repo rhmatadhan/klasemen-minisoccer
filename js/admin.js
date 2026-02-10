@@ -14,6 +14,8 @@ const firestoreMatchStatus = document.getElementById("firestoreMatchStatus");
 const firestoreScoreList = document.getElementById("firestoreScoreList");
 const firestoreStatusTabs = document.getElementById("firestoreStatusTabs");
 const firestoreGroupFilter = document.getElementById("firestoreGroupFilter");
+const knockoutAdminList = document.getElementById("knockoutAdminList");
+const knockoutSaveAllButton = document.getElementById("knockoutSaveAll");
 const teamForm = document.getElementById("teamForm");
 const teamGroupSelect = document.getElementById("teamGroupSelect");
 const teamNameInputs = [
@@ -22,7 +24,21 @@ const teamNameInputs = [
   document.getElementById("teamName3"),
   document.getElementById("teamName4")
 ];
+const teamLogoInputs = [
+  document.getElementById("teamLogo1"),
+  document.getElementById("teamLogo2"),
+  document.getElementById("teamLogo3"),
+  document.getElementById("teamLogo4")
+];
+const teamLogoFileInputs = [
+  document.getElementById("teamLogoFile1"),
+  document.getElementById("teamLogoFile2"),
+  document.getElementById("teamLogoFile3"),
+  document.getElementById("teamLogoFile4")
+];
 const teamStatusMessage = document.getElementById("teamStatusMessage");
+
+const teamLogoObjectUrls = [null, null, null, null];
 
 let isAdmin = window.isAdmin === true;
 
@@ -80,13 +96,160 @@ const buildOptions = (select, options) => {
   });
 };
 
+const buildTeamSelectOptions = (select, options, selectedValue) => {
+  if (!select) {
+    return;
+  }
+
+  select.innerHTML = "";
+  const emptyOption = document.createElement("option");
+  emptyOption.value = "";
+  emptyOption.textContent = "TBD";
+  select.appendChild(emptyOption);
+
+  options.forEach(({ value, label }) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  });
+
+  select.value = selectedValue || "";
+};
+
+const getTeamInitials = (name) => {
+  if (!name) {
+    return "??";
+  }
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "??";
+  }
+  return parts.map((part) => part[0]).join("").slice(0, 2).toUpperCase();
+};
+
+const createTeamLogoElement = (name, logoUrl) => {
+  if (logoUrl) {
+    const img = document.createElement("img");
+    img.className = "team-logo";
+    img.src = logoUrl;
+    img.alt = name ? `Logo ${name}` : "Logo tim";
+    img.loading = "lazy";
+    return img;
+  }
+
+  const placeholder = document.createElement("span");
+  placeholder.className = "team-logo team-logo-placeholder";
+  placeholder.textContent = getTeamInitials(name);
+  return placeholder;
+};
+
+const getAdminLogoLookup = () => {
+  const source = getTeamManagementData();
+  const lookup = new Map();
+  source.forEach((group) => {
+    normalizeFirestoreTeams(group.teams, group.id).forEach((team) => {
+      lookup.set(team.name, team.logoUrl || "");
+      lookup.set(team.id, team.logoUrl || "");
+    });
+  });
+  return lookup;
+};
+
+const getAdminTeamIndex = () => {
+  const source = getTeamManagementData();
+  const index = new Map();
+  source.forEach((group) => {
+    const idToName = new Map();
+    const nameToId = new Map();
+    normalizeFirestoreTeams(group.teams, group.id).forEach((team) => {
+      idToName.set(team.id, team.name);
+      nameToId.set(team.name.toLowerCase(), team.id);
+      nameToId.set(team.id.toLowerCase(), team.id);
+      nameToId.set(`tim ${team.id}`.toLowerCase(), team.id);
+    });
+    index.set(group.id, { idToName, nameToId });
+  });
+  return index;
+};
+
+const getAdminGlobalTeamIndex = () => {
+  const source = getTeamManagementData();
+  const idToName = new Map();
+  const nameToId = new Map();
+  source.forEach((group) => {
+    normalizeFirestoreTeams(group.teams, group.id).forEach((team) => {
+      idToName.set(team.id, team.name);
+      nameToId.set(team.name.toLowerCase(), team.id);
+      nameToId.set(team.id.toLowerCase(), team.id);
+      nameToId.set(`tim ${team.id}`.toLowerCase(), team.id);
+    });
+  });
+  return { idToName, nameToId };
+};
+
+const resolveTeamIdFromInput = (value, groupIndex) => {
+  if (!value || !groupIndex) {
+    return "";
+  }
+  const normalized = value.trim().toLowerCase();
+  if (groupIndex.nameToId.has(normalized)) {
+    return groupIndex.nameToId.get(normalized);
+  }
+  const legacyMatch = normalized.match(/tim\s*([a-d])\s*(\d+)/i);
+  if (legacyMatch) {
+    const candidate = `${legacyMatch[1].toUpperCase()}${legacyMatch[2]}`;
+    if (groupIndex.idToName.has(candidate)) {
+      return candidate;
+    }
+  }
+  return "";
+};
+
 const isValidScore = (value) => Number.isInteger(value) && value >= 0;
 
 const GROUP_ORDER = ["A", "B", "C", "D"];
 const MATCH_STATUSES = ["scheduled", "live", "finished"];
+const KNOCKOUT_STATUSES = ["scheduled", "live", "finished"];
+
+const KNOCKOUT_PLACEHOLDERS = {
+  qf1: "Juara Grup A vs Runner-Up Grup B",
+  qf2: "Juara Grup B vs Runner-Up Grup A",
+  qf3: "Juara Grup C vs Runner-Up Grup D",
+  qf4: "Juara Grup D vs Runner-Up Grup C"
+};
+
+const KNOCKOUT_MATCHES = [
+  { id: "qf1", label: "QF1" },
+  { id: "qf2", label: "QF2" },
+  { id: "qf3", label: "QF3" },
+  { id: "qf4", label: "QF4" },
+  { id: "sf1", label: "SF Game 1" },
+  { id: "sf2", label: "SF Game 2" },
+  { id: "f3", label: "Final 3 & 4" },
+  { id: "f1", label: "Final 1 & 2" }
+];
+
+const buildKnockoutDefaults = () =>
+  KNOCKOUT_MATCHES.reduce((result, match) => {
+    result[match.id] = {
+      id: match.id,
+      label: match.label,
+      homeTeamId: null,
+      awayTeamId: null,
+      status: "scheduled",
+      homeScore: null,
+      awayScore: null,
+      date: "",
+      time: ""
+    };
+    return result;
+  }, {});
 
 let firestoreGroups = [];
 let firestoreMatches = [];
+let firestoreStandings = {};
+let firestoreKnockout = {};
 let activeMatchStatus = "scheduled";
 let selectedGroup = "A";
 
@@ -113,6 +276,109 @@ const setSelectedGroup = (groupId) => {
   if (firestoreGroupFilter) {
     firestoreGroupFilter.value = groupId;
   }
+};
+
+const buildKnockoutView = () => {
+  const qf1Teams = KNOCKOUT_PLACEHOLDERS.qf1.split(" vs ");
+  const qf2Teams = KNOCKOUT_PLACEHOLDERS.qf2.split(" vs ");
+  const qf3Teams = KNOCKOUT_PLACEHOLDERS.qf3.split(" vs ");
+  const qf4Teams = KNOCKOUT_PLACEHOLDERS.qf4.split(" vs ");
+
+  const qf1 = {
+    id: "qf1",
+    label: "QF1",
+    home: qf1Teams[0],
+    away: qf1Teams[1],
+    ...firestoreKnockout?.qf1
+  };
+  const qf2 = {
+    id: "qf2",
+    label: "QF2",
+    home: qf2Teams[0],
+    away: qf2Teams[1],
+    ...firestoreKnockout?.qf2
+  };
+  const qf3 = {
+    id: "qf3",
+    label: "QF3",
+    home: qf3Teams[0],
+    away: qf3Teams[1],
+    ...firestoreKnockout?.qf3
+  };
+  const qf4 = {
+    id: "qf4",
+    label: "QF4",
+    home: qf4Teams[0],
+    away: qf4Teams[1],
+    ...firestoreKnockout?.qf4
+  };
+
+  const sf1 = {
+    id: "sf1",
+    label: "SF Game 1",
+    home: "TBD",
+    away: "TBD",
+    ...firestoreKnockout?.sf1
+  };
+  const sf2 = {
+    id: "sf2",
+    label: "SF Game 2",
+    home: "TBD",
+    away: "TBD",
+    ...firestoreKnockout?.sf2
+  };
+
+  const f3 = {
+    id: "f3",
+    label: "Final 3 & 4",
+    home: "TBD",
+    away: "TBD",
+    ...firestoreKnockout?.f3
+  };
+  const f1 = {
+    id: "f1",
+    label: "Final 1 & 2",
+    home: "TBD",
+    away: "TBD",
+    ...firestoreKnockout?.f1
+  };
+
+  return { qf1, qf2, qf3, qf4, sf1, sf2, f3, f1 };
+};
+
+const collectKnockoutFormData = () => {
+  const matches = buildKnockoutDefaults();
+
+  const fields = document.querySelectorAll("[data-ko-match-id][data-ko-field]");
+  fields.forEach((field) => {
+    const matchId = field.dataset.koMatchId;
+    const key = field.dataset.koField;
+    if (!matches[matchId]) {
+      return;
+    }
+
+    if (key === "homeScore" || key === "awayScore") {
+      const raw = field.value.trim();
+      matches[matchId][key] = raw === "" ? null : Number.parseInt(raw, 10);
+      return;
+    }
+
+    if (key === "homeTeamId" || key === "awayTeamId") {
+      matches[matchId][key] = field.value.trim() || null;
+      return;
+    }
+
+    matches[matchId][key] = field.value.trim();
+  });
+
+  Object.values(matches).forEach((match) => {
+    if (match.status === "scheduled") {
+      match.homeScore = null;
+      match.awayScore = null;
+    }
+  });
+
+  return matches;
 };
 
 const coerceGroupsArray = (groupsData) => {
@@ -157,14 +423,16 @@ const normalizeFirestoreTeams = (teams, groupId) =>
     if (typeof team === "string") {
       return {
         id: team,
-        name: team
+        name: team,
+        logoUrl: ""
       };
     }
 
     const fallbackId = `${groupId}${index + 1}`;
     return {
       id: team.id || team.teamId || team.name || fallbackId,
-      name: team.name || team.label || team.id || fallbackId
+      name: team.name || team.label || team.id || fallbackId,
+      logoUrl: team.logoUrl || team.logoURL || team.logo || ""
     };
   });
 
@@ -175,8 +443,8 @@ const updateGroupsMatches = (groupsData, match) => {
 
   const buildEntry = () => ({
     id: match.id,
-    home: match.home,
-    away: match.away,
+    homeId: match.homeTeamId,
+    awayId: match.awayTeamId,
     homeGoals: match.homeScore,
     awayGoals: match.awayScore,
     date: match.date,
@@ -193,7 +461,7 @@ const updateGroupsMatches = (groupsData, match) => {
       if (item.id && match.id) {
         return item.id !== match.id;
       }
-      if (item.home === match.home && item.away === match.away) {
+      if (item.homeId === match.homeTeamId && item.awayId === match.awayTeamId) {
         if (item.date && item.time && match.date && match.time) {
           return item.date !== match.date || item.time !== match.time;
         }
@@ -330,7 +598,7 @@ const updateFirestoreTeamOptions = () => {
   const group = firestoreGroups.find((item) => item.id === firestoreGroupSelect.value);
   const teamOptions = group
     ? normalizeFirestoreTeams(group.teams, group.id).map((team) => ({
-        value: team.name,
+        value: team.id,
         label: team.name
       }))
     : [];
@@ -349,7 +617,7 @@ const loadFirestoreGroups = async () => {
   }
 
   try {
-    const [{ doc, getDoc }, { db }] = await Promise.all([
+    const [{ doc, getDoc, setDoc }, { db }] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
       import("./firebase.js")
     ]);
@@ -362,12 +630,57 @@ const loadFirestoreGroups = async () => {
       buildFirestoreGroupOptions();
       updateFirestoreTeamOptions();
       renderFirestoreMatches();
+      firestoreKnockout = {};
+      renderKnockoutAdmin();
       return;
     }
 
     const data = snapshot.data();
     firestoreGroups = coerceGroupsArray(data?.groups) || [];
-    firestoreMatches = Array.isArray(data?.matches) ? data.matches : [];
+    const rawMatches = Array.isArray(data?.matches) ? data.matches : [];
+    const teamIndex = getAdminTeamIndex();
+    let changed = false;
+    const normalizedMatches = rawMatches.map((match) => {
+      if (!match || !match.group) {
+        return match;
+      }
+      const groupIndex = teamIndex.get(match.group);
+      const homeTeamId =
+        match.homeTeamId ||
+        match.team1Id ||
+        resolveTeamIdFromInput(match.home || "", groupIndex);
+      const awayTeamId =
+        match.awayTeamId ||
+        match.team2Id ||
+        resolveTeamIdFromInput(match.away || "", groupIndex);
+
+      const nextMatch = {
+        ...match,
+        homeTeamId: homeTeamId || null,
+        awayTeamId: awayTeamId || null
+      };
+      if (match.home || match.away || match.team1Id || match.team2Id) {
+        delete nextMatch.home;
+        delete nextMatch.away;
+        delete nextMatch.team1Id;
+        delete nextMatch.team2Id;
+        changed = true;
+      }
+      if (match.homeTeamId !== nextMatch.homeTeamId || match.awayTeamId !== nextMatch.awayTeamId) {
+        changed = true;
+      }
+      return nextMatch;
+    });
+    if (changed) {
+      try {
+        await setDoc(docRef, { matches: normalizedMatches }, { merge: true });
+      } catch (writeError) {
+        console.log("Migrasi match admin error:", writeError);
+      }
+    }
+    firestoreMatches = normalizedMatches;
+    firestoreStandings = data?.standings || {};
+    firestoreKnockout = {};
     buildFirestoreGroupOptions();
     updateFirestoreTeamOptions();
     if (!firestoreMatches.some((match) => match?.status === activeMatchStatus)) {
@@ -379,8 +692,38 @@ const loadFirestoreGroups = async () => {
       setActiveMatchStatus(activeMatchStatus);
     }
     renderFirestoreMatches();
+    await loadKnockoutMatches();
+    renderKnockoutAdmin();
+    if (teamGroupSelect) {
+      fillTeamInputs(teamGroupSelect.value);
+    }
   } catch (error) {
     console.log("Load Firestore groups error:", error);
+  }
+};
+
+const loadKnockoutMatches = async () => {
+  if (!ensureAdminAccess()) {
+    return;
+  }
+
+  try {
+    const [{ doc, getDoc }, { db }] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+      import("./firebase.js")
+    ]);
+
+    const knockoutRef = doc(db, "knockoutMatches", "main");
+    const snapshot = await getDoc(knockoutRef);
+    if (!snapshot.exists()) {
+      firestoreKnockout = {};
+      return;
+    }
+
+    const data = snapshot.data();
+    firestoreKnockout = data?.matches || {};
+  } catch (error) {
+    console.log("Load knockout matches error:", error);
   }
 };
 
@@ -393,6 +736,8 @@ const renderFirestoreMatches = () => {
   }
 
   firestoreScoreList.innerHTML = "";
+  const logoLookup = getAdminLogoLookup();
+  const teamIndex = getAdminTeamIndex();
 
   const list = firestoreMatches.filter(
     (match) =>
@@ -418,9 +763,49 @@ const renderFirestoreMatches = () => {
     const meta = document.createElement("div");
     meta.className = "admin-match-meta";
 
-    const teams = document.createElement("span");
-    teams.className = "admin-team-label";
-    teams.textContent = `${match.home} vs ${match.away}`;
+    const groupIndex = teamIndex.get(match.group);
+    const homeTeamName =
+      (match.homeTeamId && groupIndex && groupIndex.idToName.get(match.homeTeamId)) ||
+      match.home ||
+      "TBD";
+    const awayTeamName =
+      (match.awayTeamId && groupIndex && groupIndex.idToName.get(match.awayTeamId)) ||
+      match.away ||
+      "TBD";
+
+    const teams = document.createElement("div");
+    teams.className = "admin-teams";
+    const homeBadge = document.createElement("span");
+    homeBadge.className = "admin-team-badge";
+    homeBadge.appendChild(
+      createTeamLogoElement(
+        homeTeamName,
+        logoLookup.get(match.homeTeamId) || logoLookup.get(homeTeamName)
+      )
+    );
+    const homeLabel = document.createElement("span");
+    homeLabel.textContent = homeTeamName;
+    homeBadge.appendChild(homeLabel);
+
+    const versus = document.createElement("span");
+    versus.className = "admin-team-versus";
+    versus.textContent = "vs";
+
+    const awayBadge = document.createElement("span");
+    awayBadge.className = "admin-team-badge is-away";
+    awayBadge.appendChild(
+      createTeamLogoElement(
+        awayTeamName,
+        logoLookup.get(match.awayTeamId) || logoLookup.get(awayTeamName)
+      )
+    );
+    const awayLabel = document.createElement("span");
+    awayLabel.textContent = awayTeamName;
+    awayBadge.appendChild(awayLabel);
+
+    teams.appendChild(homeBadge);
+    teams.appendChild(versus);
+    teams.appendChild(awayBadge);
 
     const time = document.createElement("span");
     time.className = "match-score";
@@ -433,13 +818,14 @@ const renderFirestoreMatches = () => {
     meta.appendChild(teams);
     meta.appendChild(time);
     meta.appendChild(statusPill);
+    head.appendChild(meta);
 
     const inputWrap = document.createElement("div");
     inputWrap.className = "admin-score-row";
 
-    const homeLabel = document.createElement("span");
-    homeLabel.className = "admin-team-label";
-    homeLabel.textContent = match.home;
+    const homeScoreLabel = document.createElement("span");
+    homeScoreLabel.className = "admin-team-label";
+    homeScoreLabel.textContent = homeTeamName;
 
     const homeInput = document.createElement("input");
     homeInput.type = "number";
@@ -460,10 +846,9 @@ const renderFirestoreMatches = () => {
     awayInput.placeholder = "Skor away";
     awayInput.className = "admin-score-input";
     awayInput.value = Number.isFinite(match.awayScore) ? match.awayScore : "";
-
-    const awayLabel = document.createElement("span");
-    awayLabel.className = "admin-team-label";
-    awayLabel.textContent = match.away;
+    const awayScoreLabel = document.createElement("span");
+    awayScoreLabel.className = "admin-team-label";
+    awayScoreLabel.textContent = awayTeamName;
 
     const statusField = document.createElement("select");
     statusField.className = "admin-match-status";
@@ -635,11 +1020,11 @@ const renderFirestoreMatches = () => {
       }
     });
 
-    inputWrap.appendChild(homeLabel);
+    inputWrap.appendChild(homeScoreLabel);
     inputWrap.appendChild(homeInput);
     inputWrap.appendChild(divider);
     inputWrap.appendChild(awayInput);
-    inputWrap.appendChild(awayLabel);
+    inputWrap.appendChild(awayScoreLabel);
 
     const actions = document.createElement("div");
     actions.className = "admin-match-actions";
@@ -649,7 +1034,6 @@ const renderFirestoreMatches = () => {
     actions.appendChild(saveButton);
     actions.appendChild(deleteButton);
 
-    head.appendChild(meta);
     item.appendChild(head);
     item.appendChild(inputWrap);
     item.appendChild(actions);
@@ -658,21 +1042,344 @@ const renderFirestoreMatches = () => {
   });
 };
 
+const handleKnockoutSaveAll = async () => {
+  if (!ensureAdminAccess()) {
+    return;
+  }
+
+  const matches = collectKnockoutFormData();
+  const invalidScoreMatch = Object.values(matches).find(
+    (match) =>
+      (match.status === "live" || match.status === "finished") &&
+      (!isValidNonNegativeScore(match.homeScore) || !isValidNonNegativeScore(match.awayScore))
+  );
+
+  if (invalidScoreMatch) {
+    alert("Skor harus angka dan tidak negatif untuk status live/finished.");
+    return;
+  }
+
+  try {
+    const [{ doc, setDoc }, { db }] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+      import("./firebase.js")
+    ]);
+
+    const docRef = doc(db, "knockoutMatches", "main");
+    await setDoc(docRef, { matches }, { merge: true });
+    await loadKnockoutMatches();
+    renderKnockoutAdmin();
+    alert("Knockout berhasil disimpan.");
+  } catch (error) {
+    console.log("Save knockout matches error:", error);
+    alert("Gagal menyimpan data knockout.");
+  }
+};
+
+const renderKnockoutAdmin = () => {
+  if (!knockoutAdminList) {
+    return;
+  }
+
+  knockoutAdminList.innerHTML = "";
+  const view = buildKnockoutView();
+  const logoLookup = getAdminLogoLookup();
+  const globalIndex = getAdminGlobalTeamIndex();
+  const teamOptions = Array.from(globalIndex.idToName.entries())
+    .map(([id, name]) => ({ value: id, label: name }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  const order = ["qf1", "qf2", "qf3", "qf4", "sf1", "sf2", "f3", "f1"];
+
+  order.forEach((matchId) => {
+    const match = view[matchId];
+    if (!match) {
+      return;
+    }
+
+    const card = document.createElement("div");
+    card.className = "admin-match-card";
+
+    const head = document.createElement("div");
+    head.className = "admin-match-head";
+
+    const meta = document.createElement("div");
+    meta.className = "admin-match-meta";
+
+    const label = document.createElement("span");
+    label.className = "admin-match-status";
+    label.textContent = match.label;
+
+    const resolvedHomeId =
+      match.homeTeamId || resolveTeamIdFromInput(match.home || "", globalIndex) || null;
+    const resolvedAwayId =
+      match.awayTeamId || resolveTeamIdFromInput(match.away || "", globalIndex) || null;
+    const homeTeamName =
+      (resolvedHomeId && globalIndex.idToName.get(resolvedHomeId)) || match.home || "TBD";
+    const awayTeamName =
+      (resolvedAwayId && globalIndex.idToName.get(resolvedAwayId)) || match.away || "TBD";
+
+    const teams = document.createElement("div");
+    teams.className = "admin-teams";
+    const homeBadge = document.createElement("span");
+    homeBadge.className = "admin-team-badge";
+    homeBadge.appendChild(
+      createTeamLogoElement(
+        homeTeamName,
+        logoLookup.get(match.homeTeamId) || logoLookup.get(homeTeamName)
+      )
+    );
+    const homeName = document.createElement("span");
+    homeName.textContent = homeTeamName;
+    homeBadge.appendChild(homeName);
+
+    const versus = document.createElement("span");
+    versus.className = "admin-team-versus";
+    versus.textContent = "vs";
+
+    const awayBadge = document.createElement("span");
+    awayBadge.className = "admin-team-badge is-away";
+    awayBadge.appendChild(
+      createTeamLogoElement(
+        awayTeamName,
+        logoLookup.get(match.awayTeamId) || logoLookup.get(awayTeamName)
+      )
+    );
+    const awayName = document.createElement("span");
+    awayName.textContent = awayTeamName;
+    awayBadge.appendChild(awayName);
+
+    teams.appendChild(homeBadge);
+    teams.appendChild(versus);
+    teams.appendChild(awayBadge);
+
+    meta.appendChild(label);
+    meta.appendChild(teams);
+    head.appendChild(meta);
+
+    const inputWrap = document.createElement("div");
+    inputWrap.className = "admin-score-row";
+
+    const homeSelect = document.createElement("select");
+    homeSelect.className = "admin-team-select";
+    homeSelect.dataset.koMatchId = match.id;
+    homeSelect.dataset.koField = "homeTeamId";
+    buildTeamSelectOptions(homeSelect, teamOptions, resolvedHomeId);
+
+    const homeInput = document.createElement("input");
+    homeInput.type = "number";
+    homeInput.min = "0";
+    homeInput.step = "1";
+    homeInput.placeholder = "Skor home";
+    homeInput.className = "admin-score-input";
+    homeInput.value = Number.isFinite(match.homeScore) ? match.homeScore : "";
+    homeInput.dataset.koMatchId = match.id;
+    homeInput.dataset.koField = "homeScore";
+
+    const divider = document.createElement("span");
+    divider.className = "admin-score-divider";
+    divider.textContent = "-";
+
+    const awayInput = document.createElement("input");
+    awayInput.type = "number";
+    awayInput.min = "0";
+    awayInput.step = "1";
+    awayInput.placeholder = "Skor away";
+    awayInput.className = "admin-score-input";
+    awayInput.value = Number.isFinite(match.awayScore) ? match.awayScore : "";
+    awayInput.dataset.koMatchId = match.id;
+    awayInput.dataset.koField = "awayScore";
+
+    const awaySelect = document.createElement("select");
+    awaySelect.className = "admin-team-select";
+    awaySelect.dataset.koMatchId = match.id;
+    awaySelect.dataset.koField = "awayTeamId";
+    buildTeamSelectOptions(awaySelect, teamOptions, resolvedAwayId);
+
+    const statusField = document.createElement("select");
+    statusField.className = "admin-match-status";
+    KNOCKOUT_STATUSES.forEach((status) => {
+      const option = document.createElement("option");
+      option.value = status;
+      option.textContent = status;
+      statusField.appendChild(option);
+    });
+    statusField.value = match.status || "scheduled";
+    statusField.dataset.koMatchId = match.id;
+    statusField.dataset.koField = "status";
+
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.value = match.date || "";
+    dateInput.className = "admin-date-input";
+    dateInput.dataset.koMatchId = match.id;
+    dateInput.dataset.koField = "date";
+
+    const timeInput = document.createElement("input");
+    timeInput.type = "time";
+    timeInput.value = match.time || "";
+    timeInput.className = "admin-time-input";
+    timeInput.dataset.koMatchId = match.id;
+    timeInput.dataset.koField = "time";
+
+    const syncScoreInputs = () => {
+      const statusValue = statusField.value;
+      const isEditable = statusValue === "live";
+      const isLocked = statusValue === "finished";
+      homeInput.disabled = !isEditable;
+      awayInput.disabled = !isEditable;
+      homeInput.readOnly = isLocked;
+      awayInput.readOnly = isLocked;
+    };
+    syncScoreInputs();
+    statusField.addEventListener("change", syncScoreInputs);
+
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "btn btn-primary";
+    saveButton.textContent = "Simpan";
+
+    saveButton.addEventListener("click", async () => {
+      if (!ensureAdminAccess()) {
+        return;
+      }
+
+      const statusValue = statusField.value;
+      let homeScoreValue = null;
+      let awayScoreValue = null;
+
+      if (statusValue === "live" || statusValue === "finished") {
+        homeScoreValue = Number.parseInt(homeInput.value, 10);
+        awayScoreValue = Number.parseInt(awayInput.value, 10);
+
+        if (!isValidScore(homeScoreValue) || !isValidScore(awayScoreValue)) {
+          alert("Skor harus angka dan tidak negatif.");
+          return;
+        }
+      }
+
+      if (statusValue === "scheduled") {
+        homeScoreValue = null;
+        awayScoreValue = null;
+      }
+
+      const homeTeamId = homeSelect.value || null;
+      const awayTeamId = awaySelect.value || null;
+
+      if (homeTeamId && awayTeamId && homeTeamId === awayTeamId) {
+        alert("Tim home dan away tidak boleh sama.");
+        return;
+      }
+
+      try {
+        const [{ doc, getDoc, setDoc }, { db }] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+          import("./firebase.js")
+        ]);
+
+        const docRef = doc(db, "knockoutMatches", "main");
+        const snapshot = await getDoc(docRef);
+        const data = snapshot.exists() ? snapshot.data() : {};
+        const nextKnockout = {
+          ...(data?.matches || {})
+        };
+
+        nextKnockout[match.id] = {
+          id: match.id,
+          label: match.label,
+          homeTeamId,
+          awayTeamId,
+          status: statusValue,
+          homeScore: homeScoreValue,
+          awayScore: awayScoreValue,
+          date: dateInput.value,
+          time: timeInput.value
+        };
+
+        await setDoc(docRef, { matches: nextKnockout }, { merge: true });
+        await loadKnockoutMatches();
+        renderKnockoutAdmin();
+      } catch (error) {
+        console.log("Update knockout match error:", error);
+      }
+    });
+
+    inputWrap.appendChild(homeSelect);
+    inputWrap.appendChild(homeInput);
+    inputWrap.appendChild(divider);
+    inputWrap.appendChild(awayInput);
+    inputWrap.appendChild(awaySelect);
+
+    const actions = document.createElement("div");
+    actions.className = "admin-match-actions";
+    actions.appendChild(statusField);
+    actions.appendChild(dateInput);
+    actions.appendChild(timeInput);
+    actions.appendChild(saveButton);
+
+    card.appendChild(head);
+    card.appendChild(inputWrap);
+    card.appendChild(actions);
+
+    knockoutAdminList.appendChild(card);
+  });
+};
+
+const getTeamManagementData = () =>
+  firestoreGroups && firestoreGroups.length > 0 ? firestoreGroups : getStandingsData();
+
 const fillTeamInputs = (groupId) => {
-  const data = getStandingsData();
+  const data = getTeamManagementData();
   const group = data.find((item) => item.id === groupId);
   if (!group) {
     return;
   }
 
-  group.teams.forEach((team, index) => {
+  const teams = normalizeFirestoreTeams(group.teams, group.id || groupId);
+  teams.forEach((team, index) => {
     if (teamNameInputs[index]) {
       teamNameInputs[index].value = team.name;
+    }
+    if (teamLogoInputs[index]) {
+      teamLogoInputs[index].value = team.logoUrl || "";
+    }
+    if (teamLogoFileInputs[index]) {
+      teamLogoFileInputs[index].value = "";
     }
   });
 };
 
-const handleTeamSubmit = (event) => {
+const handleLogoFileChange = (index) => {
+  const fileInput = teamLogoFileInputs[index];
+  const logoInput = teamLogoInputs[index];
+  if (!fileInput || !logoInput) {
+    return;
+  }
+
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) {
+    return;
+  }
+
+  if (teamLogoObjectUrls[index]) {
+    URL.revokeObjectURL(teamLogoObjectUrls[index]);
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  teamLogoObjectUrls[index] = objectUrl;
+  logoInput.value = objectUrl;
+};
+
+const initTeamLogoFileInputs = () => {
+  teamLogoFileInputs.forEach((input, index) => {
+    if (!input) {
+      return;
+    }
+    input.addEventListener("change", () => handleLogoFileChange(index));
+  });
+};
+
+const handleTeamSubmit = async (event) => {
   event.preventDefault();
   if (!ensureAdminAccess()) {
     return;
@@ -681,6 +1388,7 @@ const handleTeamSubmit = (event) => {
 
   const groupId = teamGroupSelect.value;
   const names = teamNameInputs.map((input) => input.value.trim());
+  const logos = teamLogoInputs.map((input) => (input ? input.value.trim() : ""));
   const hasEmpty = names.some((name) => !name);
   if (hasEmpty) {
     setTeamStatus("Nama tim tidak boleh kosong.", "error");
@@ -693,20 +1401,51 @@ const handleTeamSubmit = (event) => {
     return;
   }
 
-  const data = getStandingsData();
+  const data = getTeamManagementData();
   const group = data.find((item) => item.id === groupId);
   if (!group) {
     setTeamStatus("Grup tidak ditemukan.", "error");
     return;
   }
 
-  group.teams = group.teams.map((team, index) => ({
+  const updatedTeams = normalizeFirestoreTeams(group.teams, groupId).map((team, index) => ({
     ...team,
-    name: names[index] || team.name
+    name: names[index] || team.name,
+    logoUrl: logos[index] || ""
   }));
 
+  if (firestoreGroups && firestoreGroups.length > 0) {
+    const nextGroups = firestoreGroups.map((item) =>
+      item.id === groupId
+        ? {
+            ...item,
+            teams: updatedTeams
+          }
+        : item
+    );
+
+    try {
+      const [{ doc, setDoc }, { db }] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"),
+        import("./firebase.js")
+      ]);
+
+      await setDoc(doc(db, "tournament", "main"), { groups: nextGroups }, { merge: true });
+      firestoreGroups = nextGroups;
+      buildFirestoreGroupOptions();
+      updateFirestoreTeamOptions();
+      renderFirestoreMatches();
+      setTeamStatus("Tim & logo berhasil diperbarui.", "success");
+    } catch (error) {
+      console.log("Update team logos error:", error);
+      setTeamStatus("Gagal menyimpan logo tim.", "error");
+    }
+    return;
+  }
+
+  group.teams = updatedTeams;
   saveStandingsData(data);
-  setTeamStatus("Nama tim berhasil diperbarui.", "success");
+  setTeamStatus("Tim & logo berhasil diperbarui.", "success");
   updateTeamOptions(data);
 };
 
@@ -846,7 +1585,7 @@ const handleFirestoreMatchSubmit = async (event) => {
     return;
   }
 
-  const teams = normalizeFirestoreTeams(group.teams, group.id).map((team) => team.name);
+  const teams = normalizeFirestoreTeams(group.teams, group.id).map((team) => team.id);
   if (!teams.includes(firestoreHomeSelect.value) || !teams.includes(firestoreAwaySelect.value)) {
     setFirestoreMatchStatus("Tim harus berasal dari grup yang sama.", "error");
     return;
@@ -855,8 +1594,8 @@ const handleFirestoreMatchSubmit = async (event) => {
   const match = {
     id: `MATCH-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     group: group.id,
-    home: firestoreHomeSelect.value,
-    away: firestoreAwaySelect.value,
+    homeTeamId: firestoreHomeSelect.value,
+    awayTeamId: firestoreAwaySelect.value,
     homeScore: null,
     awayScore: null,
     date: firestoreDateInput.value,
@@ -904,6 +1643,7 @@ const initAdmin = () => {
 
 document.addEventListener("DOMContentLoaded", () => {
   setAdminUIState(isAdmin);
+  initTeamLogoFileInputs();
 
   if (adminLoginForm && adminPasswordInput && adminLoginStatus) {
     adminLoginForm.addEventListener("submit", (event) => {
@@ -979,6 +1719,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   if (firestoreMatchForm) {
     firestoreMatchForm.addEventListener("submit", handleFirestoreMatchSubmit);
+  }
+  if (knockoutSaveAllButton) {
+    knockoutSaveAllButton.addEventListener("click", handleKnockoutSaveAll);
   }
   if (firestoreStatusTabs) {
     firestoreStatusTabs.addEventListener("click", (event) => {

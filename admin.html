@@ -103,6 +103,18 @@
           </div>
           <div class="admin-match-list" id="firestoreScoreList"></div>
         </section>
+        <section class="admin-card" id="knockoutAdminSection">
+          <div class="section-header">
+            <h2>Knockout (8 Besar)</h2>
+            <p>Kelola skor dan status babak knockout.</p>
+          </div>
+          <div class="admin-knockout-actions">
+            <button class="btn btn-primary" type="button" id="knockoutSaveAll">
+              Simpan Semua Knockout
+            </button>
+          </div>
+          <div class="admin-match-list" id="knockoutAdminList"></div>
+        </section>
         <section class="team-management-section">
           <div class="section-header">
             <h2>Manajemen Tim</h2>
@@ -119,22 +131,74 @@
                 <option value="D">D</option>
               </select>
             </div>
-            <div class="form-grid">
-              <div class="form-field">
-                <label for="teamName1">Tim 1</label>
-                <input id="teamName1" type="text" required />
+            <div class="team-grid">
+              <div class="team-row">
+                <div class="team-row-label">Tim 1</div>
+                <div class="team-row-fields">
+                  <div class="form-field">
+                    <label for="teamName1">Nama</label>
+                    <input id="teamName1" type="text" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogo1">Logo URL</label>
+                    <input id="teamLogo1" type="url" placeholder="https://..." />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogoFile1">Upload Logo</label>
+                    <input id="teamLogoFile1" type="file" accept="image/*" />
+                  </div>
+                </div>
               </div>
-              <div class="form-field">
-                <label for="teamName2">Tim 2</label>
-                <input id="teamName2" type="text" required />
+              <div class="team-row">
+                <div class="team-row-label">Tim 2</div>
+                <div class="team-row-fields">
+                  <div class="form-field">
+                    <label for="teamName2">Nama</label>
+                    <input id="teamName2" type="text" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogo2">Logo URL</label>
+                    <input id="teamLogo2" type="url" placeholder="https://..." />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogoFile2">Upload Logo</label>
+                    <input id="teamLogoFile2" type="file" accept="image/*" />
+                  </div>
+                </div>
               </div>
-              <div class="form-field">
-                <label for="teamName3">Tim 3</label>
-                <input id="teamName3" type="text" required />
+              <div class="team-row">
+                <div class="team-row-label">Tim 3</div>
+                <div class="team-row-fields">
+                  <div class="form-field">
+                    <label for="teamName3">Nama</label>
+                    <input id="teamName3" type="text" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogo3">Logo URL</label>
+                    <input id="teamLogo3" type="url" placeholder="https://..." />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogoFile3">Upload Logo</label>
+                    <input id="teamLogoFile3" type="file" accept="image/*" />
+                  </div>
+                </div>
               </div>
-              <div class="form-field">
-                <label for="teamName4">Tim 4</label>
-                <input id="teamName4" type="text" required />
+              <div class="team-row">
+                <div class="team-row-label">Tim 4</div>
+                <div class="team-row-fields">
+                  <div class="form-field">
+                    <label for="teamName4">Nama</label>
+                    <input id="teamName4" type="text" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogo4">Logo URL</label>
+                    <input id="teamLogo4" type="url" placeholder="https://..." />
+                  </div>
+                  <div class="form-field">
+                    <label for="teamLogoFile4">Upload Logo</label>
+                    <input id="teamLogoFile4" type="file" accept="image/*" />
+                  </div>
+                </div>
               </div>
             </div>
             <div class="form-actions">

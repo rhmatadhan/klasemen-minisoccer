@@ -10,9 +10,10 @@ const teamTemplate = {
   pts: 0
 };
 
-const createTeam = (id, name) => ({
+const createTeam = (id, name, logoUrl = "") => ({
   id,
   name,
+  logoUrl,
   ...teamTemplate
 });
 
@@ -59,7 +60,8 @@ const normalizeTeams = (group) => {
     }
 
     const id = team.id || `${fallbackIdPrefix}${index + 1}`;
-    return createTeam(id, team.name || `Tim ${fallbackIdPrefix}${index + 1}`);
+    const logoUrl = team.logoUrl || team.logoURL || team.logo || "";
+    return createTeam(id, team.name || `Tim ${fallbackIdPrefix}${index + 1}`, logoUrl);
   });
 };
 

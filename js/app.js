@@ -3,6 +3,12 @@ import { db } from "./firebase.js";
 
 const tableColumns = ["Pos", "Tim", "M", "W", "D", "L", "GF", "GA", "GD", "Poin"];
 const GROUP_ORDER = ["A", "B", "C", "D"];
+const KNOCKOUT_PLACEHOLDERS = {
+  qf1: "Juara Grup A vs Runner-Up Grup B",
+  qf2: "Juara Grup B vs Runner-Up Grup A",
+  qf3: "Juara Grup C vs Runner-Up Grup D",
+  qf4: "Juara Grup D vs Runner-Up Grup C"
+};
 
 const createElement = (tag, className) => {
   const element = document.createElement(tag);
@@ -10,6 +16,31 @@ const createElement = (tag, className) => {
     element.className = className;
   }
   return element;
+};
+
+const getTeamInitials = (name) => {
+  if (!name) {
+    return "??";
+  }
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "??";
+  }
+  const initials = parts.map((part) => part[0]).join("");
+  return initials.slice(0, 2).toUpperCase();
+};
+
+const createTeamLogo = (name, logoUrl, extraClass = "") => {
+  if (logoUrl) {
+    const img = createElement("img", `team-logo ${extraClass}`.trim());
+    img.src = logoUrl;
+    img.alt = name ? `Logo ${name}` : "Logo tim";
+    img.loading = "lazy";
+    return img;
+  }
+  const placeholder = createElement("span", `team-logo team-logo-placeholder ${extraClass}`.trim());
+  placeholder.textContent = getTeamInitials(name);
+  return placeholder;
 };
 
 const formatGoalDiff = (value) => {
@@ -33,15 +64,22 @@ const buildTableHeader = () => {
   return thead;
 };
 
-const buildTableBody = (teams) => {
+const buildTableBody = (teams, nameMap, logoMap) => {
   const tbody = createElement("tbody");
 
   teams.forEach((team, index) => {
     const row = createElement("tr", index < 2 ? "top-spot" : "");
 
+    const displayName = (nameMap && nameMap.get(team.id)) || team.name;
+    const logoUrl =
+      team.logoUrl ||
+      (logoMap ? logoMap.get(team.id) : "") ||
+      (logoMap ? logoMap.get(team.name) : "") ||
+      "";
+
     const cells = [
       index + 1,
-      team.name,
+      { type: "team", name: displayName, logoUrl },
       team.mp,
       team.w,
       team.d,
@@ -54,7 +92,16 @@ const buildTableBody = (teams) => {
 
     cells.forEach((value) => {
       const td = createElement("td");
-      td.textContent = value;
+      if (value && typeof value === "object" && value.type === "team") {
+        const wrapper = createElement("div", "team-cell");
+        wrapper.appendChild(createTeamLogo(value.name, value.logoUrl));
+        const name = createElement("span", "team-name");
+        name.textContent = value.name;
+        wrapper.appendChild(name);
+        td.appendChild(wrapper);
+      } else {
+        td.textContent = value;
+      }
       row.appendChild(td);
     });
 
@@ -67,6 +114,7 @@ const buildTableBody = (teams) => {
 const createEmptyStats = (team) => ({
   id: team.id,
   name: team.name,
+  logoUrl: team.logoUrl || team.logoURL || team.logo || "",
   mp: 0,
   w: 0,
   d: 0,
@@ -155,8 +203,17 @@ const renderGroupCard = (group) => {
   const standings = Array.isArray(group.standings)
     ? group.standings
     : computeGroupStandings(group);
+  const nameMap = new Map(
+    (group.teams || []).map((team) => [team.id, team.name])
+  );
+  const logoMap = new Map(
+    (group.teams || []).map((team) => [
+      team.id,
+      team.logoUrl || team.logoURL || team.logo || ""
+    ])
+  );
   table.appendChild(buildTableHeader());
-  table.appendChild(buildTableBody(standings));
+  table.appendChild(buildTableBody(standings, nameMap, logoMap));
   tableWrap.appendChild(table);
 
   card.appendChild(header);
@@ -196,6 +253,169 @@ const buildTeamLookup = (groups) => {
   return lookup;
 };
 
+const buildLogoLookup = (groups) => {
+  const lookup = new Map();
+  sortGroupsByOrder(groups).forEach((group) => {
+    (group.teams || []).forEach((team) => {
+      if (!team) {
+        return;
+      }
+      if (typeof team === "string") {
+        lookup.set(team, "");
+        return;
+      }
+      const logo = team.logoUrl || team.logoURL || team.logo || "";
+      lookup.set(team.id, logo);
+      lookup.set(team.name, logo);
+    });
+  });
+  return lookup;
+};
+
+const buildTeamIndex = (groups) => {
+  const index = new Map();
+  sortGroupsByOrder(groups).forEach((group) => {
+    const idToName = new Map();
+    const nameToId = new Map();
+    const idToLogo = new Map();
+    (group.teams || []).forEach((team, teamIndex) => {
+      if (!team) {
+        return;
+      }
+      if (typeof team === "string") {
+        idToName.set(team, team);
+        nameToId.set(team.toLowerCase(), team);
+        return;
+      }
+      const fallbackId = `${group.id || "G"}${teamIndex + 1}`;
+      const teamId = team.id || team.teamId || team.name || fallbackId;
+      const teamName = team.name || team.label || teamId;
+      const teamLogo = team.logoUrl || team.logoURL || team.logo || "";
+      idToName.set(teamId, teamName);
+      nameToId.set(teamName.toLowerCase(), teamId);
+      nameToId.set(teamId.toLowerCase(), teamId);
+      nameToId.set(`tim ${teamId}`.toLowerCase(), teamId);
+      idToLogo.set(teamId, teamLogo);
+    });
+    index.set(group.id, { idToName, nameToId, idToLogo });
+  });
+  return index;
+};
+
+const resolveTeamIdFromName = (rawName, groupIndex) => {
+  if (!rawName || !groupIndex) {
+    return "";
+  }
+  const normalized = rawName.trim().toLowerCase();
+  if (groupIndex.nameToId.has(normalized)) {
+    return groupIndex.nameToId.get(normalized);
+  }
+  const legacyMatch = normalized.match(/tim\s*([a-d])\s*(\d+)/i);
+  if (legacyMatch) {
+    const candidate = `${legacyMatch[1].toUpperCase()}${legacyMatch[2]}`;
+    if (groupIndex.idToName.has(candidate)) {
+      return candidate;
+    }
+  }
+  return "";
+};
+
+const normalizeMatchTeamIds = (matches, groups) => {
+  if (!Array.isArray(matches)) {
+    return { matches: [], changed: false };
+  }
+
+  const teamIndex = buildTeamIndex(groups);
+  let changed = false;
+
+  const nextMatches = matches.map((match) => {
+    if (!match || !match.group) {
+      return match;
+    }
+    const groupIndex = teamIndex.get(match.group);
+    const homeTeamId =
+      match.homeTeamId ||
+      match.team1Id ||
+      resolveTeamIdFromName(match.home, groupIndex);
+    const awayTeamId =
+      match.awayTeamId ||
+      match.team2Id ||
+      resolveTeamIdFromName(match.away, groupIndex);
+
+    const nextMatch = {
+      ...match,
+      homeTeamId: homeTeamId || null,
+      awayTeamId: awayTeamId || null
+    };
+
+    if (match.home || match.away || match.team1Id || match.team2Id) {
+      delete nextMatch.home;
+      delete nextMatch.away;
+      delete nextMatch.team1Id;
+      delete nextMatch.team2Id;
+      changed = true;
+    }
+
+    if (match.homeTeamId !== nextMatch.homeTeamId || match.awayTeamId !== nextMatch.awayTeamId) {
+      changed = true;
+    }
+
+    return nextMatch;
+  });
+
+  return { matches: nextMatches, changed };
+};
+
+const normalizeKnockoutTeamIds = (knockoutMatches, groups) => {
+  if (!knockoutMatches || typeof knockoutMatches !== "object") {
+    return { matches: {}, changed: false };
+  }
+
+  const teamIndex = buildTeamIndex(groups);
+  const globalIndex = {
+    idToName: new Map(),
+    nameToId: new Map()
+  };
+  teamIndex.forEach((value) => {
+    value.idToName.forEach((name, id) => globalIndex.idToName.set(id, name));
+    value.nameToId.forEach((id, key) => globalIndex.nameToId.set(key, id));
+  });
+
+  let changed = false;
+  const nextMatches = Object.entries(knockoutMatches).reduce((result, [key, match]) => {
+    if (!match) {
+      return result;
+    }
+
+    const homeTeamId =
+      match.homeTeamId ||
+      resolveTeamIdFromName(match.home, globalIndex);
+    const awayTeamId =
+      match.awayTeamId ||
+      resolveTeamIdFromName(match.away, globalIndex);
+
+    const nextMatch = {
+      ...match,
+      homeTeamId: homeTeamId || null,
+      awayTeamId: awayTeamId || null
+    };
+
+    if (match.home || match.away) {
+      delete nextMatch.home;
+      delete nextMatch.away;
+      changed = true;
+    }
+    if (match.homeTeamId !== nextMatch.homeTeamId || match.awayTeamId !== nextMatch.awayTeamId) {
+      changed = true;
+    }
+
+    result[key] = nextMatch;
+    return result;
+  }, {});
+
+  return { matches: nextMatches, changed };
+};
+
 const parseMatchDate = (match) => new Date(`${match.date}T${match.time}:00`);
 
 const isTodayMatch = (matchDate) => {
@@ -207,47 +427,69 @@ const isTodayMatch = (matchDate) => {
   );
 };
 
-const createScheduleItem = (match, teamLookup) => {
-  const item = createElement("div", "match-item");
+const createScheduleItem = (match, teamLookup, logoLookup) => {
+  const item = createElement("div", "match-item schedule-card-item");
   const matchDate = parseMatchDate(match);
 
   if (isTodayMatch(matchDate)) {
     item.classList.add("match-today");
   }
 
-  const meta = createElement("div", "match-meta");
+  const group = createElement("div", "schedule-group");
   const groupPill = createElement("span", "group-pill");
-  const teams = createElement("span", "match-teams");
-  const score = createElement("span", "match-score");
-
-  const team1Name = match.home || teamLookup.get(match.team1Id) || "TBD";
-  const team2Name = match.away || teamLookup.get(match.team2Id) || "TBD";
-
   groupPill.textContent = `Grup ${match.group}`;
-  teams.textContent = `${team1Name} vs ${team2Name}`;
+  group.appendChild(groupPill);
 
-  if (match.status === "finished") {
+  const statusBadge = createElement("span", "schedule-status");
+  statusBadge.textContent = match.status === "live" ? "LIVE" : match.status;
+  statusBadge.classList.add(`schedule-status-${match.status || "scheduled"}`);
+
+  const teamsRow = createElement("div", "schedule-teams");
+  const home = createElement("span", "schedule-team");
+  const score = createElement("span", "schedule-score");
+  const away = createElement("span", "schedule-team is-away");
+
+  const homeTeamId = match.homeTeamId || match.team1Id || "";
+  const awayTeamId = match.awayTeamId || match.team2Id || "";
+  const team1Name = teamLookup.get(homeTeamId) || match.home || "TBD";
+  const team2Name = teamLookup.get(awayTeamId) || match.away || "TBD";
+  const team1Logo = logoLookup ? logoLookup.get(homeTeamId) || logoLookup.get(team1Name) : "";
+  const team2Logo = logoLookup ? logoLookup.get(awayTeamId) || logoLookup.get(team2Name) : "";
+
+  home.appendChild(createTeamLogo(team1Name, team1Logo));
+  const homeName = createElement("span", "schedule-team-name");
+  homeName.textContent = team1Name;
+  home.appendChild(homeName);
+
+  away.appendChild(createTeamLogo(team2Name, team2Logo));
+  const awayName = createElement("span", "schedule-team-name");
+  awayName.textContent = team2Name;
+  away.appendChild(awayName);
+
+  if (match.status === "finished" || match.status === "live") {
     const homeScore = match.homeScore ?? match.score1 ?? 0;
     const awayScore = match.awayScore ?? match.score2 ?? 0;
-    score.textContent = `${homeScore} : ${awayScore}`;
+    score.textContent = `${homeScore} - ${awayScore}`;
   } else {
     score.textContent = "VS";
   }
 
-  meta.appendChild(groupPill);
-  meta.appendChild(teams);
-  meta.appendChild(score);
+  teamsRow.appendChild(home);
+  teamsRow.appendChild(score);
+  teamsRow.appendChild(away);
 
-  const time = createElement("div", "match-time");
+  const time = createElement("div", "schedule-time");
   time.textContent = `${match.date} | ${match.time}`;
 
-  item.appendChild(meta);
+  item.appendChild(group);
+  item.appendChild(statusBadge);
+  item.appendChild(teamsRow);
   item.appendChild(time);
 
   return item;
 };
 
-const renderScheduleList = (matches, containerId, teamLookup) => {
+const renderScheduleList = (matches, containerId, teamLookup, logoLookup) => {
   const container = document.getElementById(containerId);
   if (!container) {
     return;
@@ -262,29 +504,245 @@ const renderScheduleList = (matches, containerId, teamLookup) => {
   }
 
   matches.forEach((match) => {
-    container.appendChild(createScheduleItem(match, teamLookup));
+    container.appendChild(createScheduleItem(match, teamLookup, logoLookup));
   });
 };
 
-const renderSchedule = (matches, teamLookup) => {
+const renderSchedule = (matches, teamLookup, logoLookup) => {
   const sorted = [...matches].sort((a, b) => parseMatchDate(a) - parseMatchDate(b));
   const upcoming = sorted.filter(
     (match) => match.status === "scheduled" || match.status === "live"
   );
   const finished = sorted.filter((match) => match.status === "finished");
 
-  renderScheduleList(upcoming, "upcomingList", teamLookup);
-  renderScheduleList(finished, "finishedList", teamLookup);
+  renderScheduleList(upcoming, "upcomingList", teamLookup, logoLookup);
+  renderScheduleList(finished, "finishedList", teamLookup, logoLookup);
 };
 
 let currentGroups = null;
 let currentMatches = [];
+let currentKnockout = {};
 
 const getActiveGroups = () => currentGroups || getStandingsData();
 
 const refreshSchedule = () => {
-  const teamLookup = buildTeamLookup(getActiveGroups());
-  renderSchedule(currentMatches, teamLookup);
+  const groups = getActiveGroups();
+  const teamLookup = buildTeamLookup(groups);
+  const logoLookup = buildLogoLookup(groups);
+  renderSchedule(currentMatches, teamLookup, logoLookup);
+};
+
+const buildKnockoutView = (knockoutMatches) => {
+  const qf1 = {
+    id: "qf1",
+    label: "QF1",
+    home: KNOCKOUT_PLACEHOLDERS.qf1.split(" vs ")[0],
+    away: KNOCKOUT_PLACEHOLDERS.qf1.split(" vs ")[1],
+    ...knockoutMatches?.qf1
+  };
+  const qf2 = {
+    id: "qf2",
+    label: "QF2",
+    home: KNOCKOUT_PLACEHOLDERS.qf2.split(" vs ")[0],
+    away: KNOCKOUT_PLACEHOLDERS.qf2.split(" vs ")[1],
+    ...knockoutMatches?.qf2
+  };
+  const qf3 = {
+    id: "qf3",
+    label: "QF3",
+    home: KNOCKOUT_PLACEHOLDERS.qf3.split(" vs ")[0],
+    away: KNOCKOUT_PLACEHOLDERS.qf3.split(" vs ")[1],
+    ...knockoutMatches?.qf3
+  };
+  const qf4 = {
+    id: "qf4",
+    label: "QF4",
+    home: KNOCKOUT_PLACEHOLDERS.qf4.split(" vs ")[0],
+    away: KNOCKOUT_PLACEHOLDERS.qf4.split(" vs ")[1],
+    ...knockoutMatches?.qf4
+  };
+
+  const sf1 = {
+    id: "sf1",
+    label: "SF Game 1",
+    home: "TBD",
+    away: "TBD",
+    ...knockoutMatches?.sf1
+  };
+  const sf2 = {
+    id: "sf2",
+    label: "SF Game 2",
+    home: "TBD",
+    away: "TBD",
+    ...knockoutMatches?.sf2
+  };
+
+  const f3 = {
+    id: "f3",
+    label: "Final 3 & 4",
+    home: "TBD",
+    away: "TBD",
+    ...knockoutMatches?.f3
+  };
+  const f1 = {
+    id: "f1",
+    label: "Final 1 & 2",
+    home: "TBD",
+    away: "TBD",
+    ...knockoutMatches?.f1
+  };
+
+  return {
+    quarterFinals: [qf1, qf2, qf3, qf4],
+    semiFinals: [sf1, sf2],
+    finals: [f3, f1]
+  };
+};
+
+const renderKnockoutBracket = (knockoutMatches, teamLookup, logoLookup) => {
+  const container = document.getElementById("knockoutBracket");
+  if (!container) {
+    return;
+  }
+
+  container.innerHTML = "";
+  const view = buildKnockoutView(knockoutMatches);
+
+  const createMatchCard = (match) => {
+    const card = createElement("div", "knockout-match");
+    const label = createElement("div", "knockout-label");
+    label.textContent = match.label;
+
+    const teamsRow = createElement("div", "knockout-teams");
+    const home = createElement("span", "knockout-team");
+    const score = createElement("span", "knockout-score");
+    const away = createElement("span", "knockout-team is-away");
+
+    const homeName =
+      (match.homeTeamId && teamLookup.get(match.homeTeamId)) || match.home || "TBD";
+    const awayName =
+      (match.awayTeamId && teamLookup.get(match.awayTeamId)) || match.away || "TBD";
+    const homeLogo = logoLookup
+      ? logoLookup.get(match.homeTeamId) || logoLookup.get(homeName)
+      : "";
+    const awayLogo = logoLookup
+      ? logoLookup.get(match.awayTeamId) || logoLookup.get(awayName)
+      : "";
+
+    home.appendChild(createTeamLogo(homeName, homeLogo));
+    const homeText = createElement("span", "knockout-team-name");
+    homeText.textContent = homeName;
+    home.appendChild(homeText);
+
+    away.appendChild(createTeamLogo(awayName, awayLogo));
+    const awayText = createElement("span", "knockout-team-name");
+    awayText.textContent = awayName;
+    away.appendChild(awayText);
+
+    if (match.status === "finished") {
+      const homeScore = match.homeScore ?? 0;
+      const awayScore = match.awayScore ?? 0;
+      score.textContent = `${homeScore} - ${awayScore}`;
+    } else {
+      score.textContent = "VS";
+    }
+
+    teamsRow.appendChild(home);
+    teamsRow.appendChild(score);
+    teamsRow.appendChild(away);
+
+    const status = createElement("span", "knockout-status");
+    status.textContent = match.status === "live" ? "LIVE" : match.status || "scheduled";
+    status.classList.add(`knockout-status-${match.status || "scheduled"}`);
+
+    card.appendChild(label);
+    card.appendChild(teamsRow);
+    card.appendChild(status);
+    return card;
+  };
+
+  const renderChampion = (finalMatch) => {
+    const logoSlot = document.getElementById("championLogo");
+    const nameSlot = document.getElementById("championName");
+    if (!logoSlot || !nameSlot) {
+      return;
+    }
+
+    logoSlot.innerHTML = "";
+
+    if (!finalMatch || finalMatch.status !== "finished") {
+      logoSlot.appendChild(createTeamLogo("Menunggu Juara", ""));
+      nameSlot.textContent = "Menunggu Juara";
+      return;
+    }
+
+    const homeScore = Number.isFinite(finalMatch.homeScore) ? finalMatch.homeScore : null;
+    const awayScore = Number.isFinite(finalMatch.awayScore) ? finalMatch.awayScore : null;
+    if (homeScore === null || awayScore === null || homeScore === awayScore) {
+      logoSlot.appendChild(createTeamLogo("Menunggu Juara", ""));
+      nameSlot.textContent = "Menunggu Juara";
+      return;
+    }
+
+    const winnerId = homeScore > awayScore ? finalMatch.homeTeamId : finalMatch.awayTeamId;
+    const winnerName = winnerId
+      ? teamLookup.get(winnerId)
+      : homeScore > awayScore
+        ? finalMatch.home
+        : finalMatch.away;
+
+    if (!winnerId && !winnerName) {
+      logoSlot.appendChild(createTeamLogo("Menunggu Juara", ""));
+      nameSlot.textContent = "Menunggu Juara";
+      return;
+    }
+
+    const winnerLogo = logoLookup
+      ? logoLookup.get(winnerId) || logoLookup.get(winnerName)
+      : "";
+    logoSlot.appendChild(createTeamLogo(winnerName, winnerLogo));
+    nameSlot.textContent = winnerName;
+  };
+
+  const createColumn = (title, className) => {
+    const column = createElement("div", `knockout-column ${className}`);
+    const heading = createElement("div", "knockout-label");
+    heading.textContent = title;
+    column.appendChild(heading);
+    return column;
+  };
+
+  const qfColumn = createColumn("Quarter Final", "knockout-qf");
+  const qfPair1 = createElement("div", "knockout-pair");
+  qfPair1.appendChild(createMatchCard(view.quarterFinals[0]));
+  qfPair1.appendChild(createMatchCard(view.quarterFinals[1]));
+  qfPair1.appendChild(createElement("span", "knockout-connector"));
+  qfColumn.appendChild(qfPair1);
+
+  const qfPair2 = createElement("div", "knockout-pair");
+  qfPair2.appendChild(createMatchCard(view.quarterFinals[2]));
+  qfPair2.appendChild(createMatchCard(view.quarterFinals[3]));
+  qfPair2.appendChild(createElement("span", "knockout-connector"));
+  qfColumn.appendChild(qfPair2);
+
+  const sfColumn = createColumn("Semi Final", "knockout-sf");
+  sfColumn.appendChild(createElement("div", "knockout-spacer knockout-spacer-sm"));
+  sfColumn.appendChild(createMatchCard(view.semiFinals[0]));
+  sfColumn.appendChild(createElement("div", "knockout-spacer knockout-spacer-lg"));
+  sfColumn.appendChild(createMatchCard(view.semiFinals[1]));
+  sfColumn.appendChild(createElement("span", "knockout-connector"));
+
+  const finalColumn = createColumn("Final", "knockout-final");
+  finalColumn.appendChild(createElement("div", "knockout-spacer knockout-spacer-md"));
+  finalColumn.appendChild(createMatchCard(view.finals[0]));
+  finalColumn.appendChild(createElement("div", "knockout-spacer knockout-spacer-sm"));
+  finalColumn.appendChild(createMatchCard(view.finals[1]));
+
+  container.appendChild(qfColumn);
+  container.appendChild(sfColumn);
+  container.appendChild(finalColumn);
+
+  renderChampion(view.finals.find((match) => match.id === "f1") || view.finals[1]);
 };
 
 const refreshStandings = () => {
@@ -378,6 +836,17 @@ const loadTournamentData = async () => {
       const groupsArray = coerceGroupsArray(groupsData);
       const standingsData = data?.standings;
       currentMatches = Array.isArray(data?.matches) ? data.matches : [];
+      currentKnockout = {};
+      try {
+        const knockoutRef = doc(db, "knockoutMatches", "main");
+        const knockoutSnapshot = await getDoc(knockoutRef);
+        if (knockoutSnapshot.exists()) {
+          const knockoutData = knockoutSnapshot.data();
+          currentKnockout = knockoutData?.matches || {};
+        }
+      } catch (error) {
+        console.log("Knockout Firestore error:", error);
+      }
       const groupsWithStandings = Array.isArray(groupsArray)
         ? groupsArray.map((group) => {
             const standings = standingsData?.[group.id];
@@ -406,7 +875,30 @@ const loadTournamentData = async () => {
         } else {
           currentGroups = groupsWithStandings;
         }
+        const normalizedMatches = normalizeMatchTeamIds(currentMatches, currentGroups);
+        currentMatches = normalizedMatches.matches;
+
+        const normalizedKnockout = normalizeKnockoutTeamIds(currentKnockout, currentGroups);
+        currentKnockout = normalizedKnockout.matches;
+
+        if ((normalizedMatches.changed || normalizedKnockout.changed) && ensureFirestoreWriteAccess()) {
+          try {
+            await setDoc(docRef, { matches: currentMatches }, { merge: true });
+            if (normalizedKnockout.changed) {
+              const knockoutRef = doc(db, "knockoutMatches", "main");
+              await setDoc(knockoutRef, { matches: currentKnockout }, { merge: true });
+            }
+          } catch (writeError) {
+            console.log("Migrasi match error:", writeError);
+          }
+        }
+
         renderStandings(currentGroups);
+        renderKnockoutBracket(
+          currentKnockout,
+          buildTeamLookup(currentGroups),
+          buildLogoLookup(currentGroups)
+        );
         return currentGroups;
       }
     }
@@ -414,21 +906,34 @@ const loadTournamentData = async () => {
     console.log("Firestore error:", error);
   }
 
+
   if (window.getLocalStorageStandings) {
     const localData = window.getLocalStorageStandings();
     if (localData) {
       console.log("Fallback ke LocalStorage");
       currentMatches = [];
+      currentKnockout = {};
       currentGroups = localData;
       renderStandings(currentGroups);
+      renderKnockoutBracket(
+        currentKnockout,
+        buildTeamLookup(currentGroups),
+        buildLogoLookup(currentGroups)
+      );
       return currentGroups;
     }
   }
 
   console.log("Pakai data default");
   currentMatches = [];
+  currentKnockout = {};
   currentGroups = window.getDefaultStandings ? window.getDefaultStandings() : [];
   renderStandings(currentGroups);
+  renderKnockoutBracket(
+    currentKnockout,
+    buildTeamLookup(currentGroups),
+    buildLogoLookup(currentGroups)
+  );
   return currentGroups;
 };
 
@@ -584,6 +1089,7 @@ export const rebuildStandingsFromMatches = async () => {
     const matches = Array.isArray(data?.matches) ? data.matches : [];
 
     const groupMaps = new Map();
+    const groupNameMaps = new Map();
 
     groupsArray.forEach((group) => {
       const groupId = group.id || group.group || group.name;
@@ -593,10 +1099,15 @@ export const rebuildStandingsFromMatches = async () => {
 
       const teams = normalizeGroupTeamsForStandings(group);
       const teamMap = new Map();
+      const nameToId = new Map();
       teams.forEach((team) => {
-        teamMap.set(team.name, createEmptyMatchStats(team));
+        teamMap.set(team.id, createEmptyMatchStats(team));
+        nameToId.set(team.name.toLowerCase(), team.id);
+        nameToId.set(team.id.toLowerCase(), team.id);
+        nameToId.set(`tim ${team.id}`.toLowerCase(), team.id);
       });
       groupMaps.set(groupId, teamMap);
+      groupNameMaps.set(groupId, nameToId);
     });
 
     matches
@@ -607,7 +1118,17 @@ export const rebuildStandingsFromMatches = async () => {
           return;
         }
 
-        if (!groupMap.has(match.home) || !groupMap.has(match.away)) {
+        const nameMap = groupNameMaps.get(match.group);
+        const homeTeamId =
+          match.homeTeamId ||
+          match.team1Id ||
+          (nameMap ? nameMap.get(String(match.home || "").toLowerCase()) : "");
+        const awayTeamId =
+          match.awayTeamId ||
+          match.team2Id ||
+          (nameMap ? nameMap.get(String(match.away || "").toLowerCase()) : "");
+
+        if (!homeTeamId || !awayTeamId) {
           return;
         }
 
@@ -628,8 +1149,8 @@ export const rebuildStandingsFromMatches = async () => {
           return;
         }
 
-        const home = groupMap.get(match.home);
-        const away = groupMap.get(match.away);
+        const home = groupMap.get(homeTeamId);
+        const away = groupMap.get(awayTeamId);
 
         home.mp += 1;
         away.mp += 1;
